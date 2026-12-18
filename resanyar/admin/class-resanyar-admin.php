@@ -120,7 +120,7 @@ class Resanyar_Admin {
 	public function assets( $hook ) {
 		$is_plugin_page = false !== strpos( (string) $hook, 'resanyar' );
 		$screen         = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		$is_editor      = $screen && in_array( $screen->base, array( 'post' ), true );
+		$is_editor      = $screen && 'post' === $screen->base && in_array( $screen->post_type, Resanyar_Settings::post_types(), true );
 
 		if ( ! $is_plugin_page && ! $is_editor ) {
 			return;
