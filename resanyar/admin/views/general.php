@@ -1,0 +1,112 @@
+<?php
+/**
+ * General settings view.
+ *
+ * @package Resanyar
+ *
+ * @var array                               $settings Plugin settings.
+ * @var Resanyar_Manager                    $manager  Sender manager.
+ * @var array<string, Resanyar_Sender_Base> $senders  Registered senders.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+$general    = isset( $settings['general'] ) ? $settings['general'] : array();
+$selected   = isset( $general['post_types'] ) && is_array( $general['post_types'] ) ? $general['post_types'] : array( 'post' );
+$post_types = get_post_types( array( 'public' => true ), 'objects' );
+unset( $post_types['attachment'] );
+?>
+<div class="rsn-page">
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="rsn-form">
+		<input type="hidden" name="action" value="resanyar_save_general" />
+		<?php wp_nonce_field( 'resanyar_save_general', 'resanyar_nonce' ); ?>
+
+		<div class="rsn-page__head">
+			<div>
+				<h2 class="rsn-page__title"><?php esc_html_e( 'تنظیمات عمومی', 'resanyar' ); ?></h2>
+				<p class="rsn-page__lead"><?php esc_html_e( 'مشخص کنید رسانیار روی کدام نوع محتوا کار کند و رفتار کلی ارسال چگونه باشد.', 'resanyar' ); ?></p>
+			</div>
+			<button type="submit" class="rsn-btn rsn-btn--primary"><?php esc_html_e( 'ذخیرهٔ تغییرات', 'resanyar' ); ?></button>
+		</div>
+
+		<section class="rsn-card">
+			<header class="rsn-card__head">
+				<h3><?php esc_html_e( 'نوع محتوای پشتیبانی‌شده', 'resanyar' ); ?></h3>
+			</header>
+			<p class="rsn-help"><?php esc_html_e( 'هر نوع محتوایی که انتخاب کنید، هنگام انتشار به‌صورت خودکار به پیام‌رسان‌های فعال ارسال می‌شود و جعبهٔ ارسال دستی نیز در ویرایشگر آن نمایش داده می‌شود.', 'resanyar' ); ?></p>
+
+			<div class="rsn-check-grid">
+				<?php foreach ( $post_types as $type => $object ) : ?>
+					<label class="rsn-check rsn-check--card">
+						<input
+							type="checkbox"
+							name="resanyar[post_types][]"
+							value="<?php echo esc_attr( $type ); ?>"
+							<?php checked( in_array( $type, $selected, true ) ); ?>
+						/>
+						<span>
+							<strong><?php echo esc_html( $object->labels->name ); ?></strong>
+							<small><?php echo esc_html( $type ); ?></small>
+						</span>
+					</label>
+				<?php endforeach; ?>
+			</div>
+		</section>
+
+		<div class="rsn-grid rsn-grid--two">
+			<section class="rsn-card">
+				<header class="rsn-card__head">
+					<h3><?php esc_html_e( 'رفتار ارسال', 'resanyar' ); ?></h3>
+				</header>
+
+				<label class="rsn-check rsn-check--row">
+					<input type="checkbox" name="resanyar[send_on_update]" value="1" <?php checked( ! empty( $general['send_on_update'] ) ); ?> />
+					<span>
+						<strong><?php esc_html_e( 'ارسال مجدد پس از ویرایش مطلب', 'resanyar' ); ?></strong>
+						<small><?php esc_html_e( 'اگر مطلب منتشرشده‌ای که هنوز به یک پلتفرم ارسال نشده ویرایش شود، ارسال برای همان پلتفرم زمان‌بندی می‌شود. مطالبی که قبلاً ارسال شده‌اند دوباره فرستاده نمی‌شوند.', 'resanyar' ); ?></small>
+					</span>
+				</label>
+
+				<label class="rsn-check rsn-check--row">
+					<input type="checkbox" name="resanyar[debug_mode]" value="1" <?php checked( ! empty( $general['debug_mode'] ) ); ?> />
+					<span>
+						<strong><?php esc_html_e( 'ثبت گزارش کامل', 'resanyar' ); ?></strong>
+						<small><?php esc_html_e( 'رویدادهای عادی ارسال نیز در صفحهٔ گزارش‌ها ذخیره می‌شوند. خطاها همیشه ثبت می‌شوند.', 'resanyar' ); ?></small>
+					</span>
+				</label>
+			</section>
+
+			<section class="rsn-card">
+				<header class="rsn-card__head">
+					<h3><?php esc_html_e( 'متن و طول پیام', 'resanyar' ); ?></h3>
+				</header>
+
+				<div class="rsn-field">
+					<label for="rsn-footer"><?php esc_html_e( 'متن پایانی', 'resanyar' ); ?></label>
+					<textarea id="rsn-footer" name="resanyar[footer_text]" rows="3" dir="auto"><?php echo esc_textarea( isset( $general['footer_text'] ) ? $general['footer_text'] : '' ); ?></textarea>
+					<p class="rsn-help"><?php esc_html_e( 'با جای‌نگهدار {footer} در قالب پیام نمایش داده می‌شود؛ مناسب درج امضای ثابت یا آدرس سایت.', 'resanyar' ); ?></p>
+				</div>
+
+				<div class="rsn-field rsn-field--small">
+					<label for="rsn-max-desc"><?php esc_html_e( 'حداکثر طول توضیحات (نویسه)', 'resanyar' ); ?></label>
+					<input
+						type="number"
+						id="rsn-max-desc"
+						name="resanyar[max_description]"
+						value="<?php echo esc_attr( isset( $general['max_description'] ) ? (int) $general['max_description'] : 600 ); ?>"
+						min="0"
+						max="5000"
+						step="50"
+					/>
+					<p class="rsn-help"><?php esc_html_e( 'توضیحات طولانی‌تر کوتاه می‌شوند. مقدار ۰ یعنی بدون محدودیت.', 'resanyar' ); ?></p>
+				</div>
+			</section>
+		</div>
+
+		<div class="rsn-form__footer">
+			<button type="submit" class="rsn-btn rsn-btn--primary"><?php esc_html_e( 'ذخیرهٔ تغییرات', 'resanyar' ); ?></button>
+		</div>
+	</form>
+</div>
