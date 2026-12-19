@@ -97,6 +97,42 @@ class Resanyar_Metabox {
 			$value = ( isset( $selected[ $key ] ) && '1' === (string) $selected[ $key ] ) ? '1' : '0';
 			update_post_meta( $post_id, '_resanyar_send_' . $key, $value );
 		}
+
+		$this->save_schedule( $post_id );
+	}
+
+	/**
+	 * Save the optional custom send time of a post.
+	 *
+	 * The value is submitted from a datetime-local input in the site timezone.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	protected function save_schedule( $post_id ) {
+		$raw = isset( $_POST['resanyar_schedule_at'] ) ? sanitize_text_field( wp_unslash( $_POST['resanyar_schedule_at'] ) ) : '';
+		$raw = trim( $raw );
+
+		$timestamp = 0;
+		if ( preg_match( '/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/', $raw, $matches ) ) {
+			// datetime-local submits "Y-m-d\TH:i"; normalize it for the parser.
+			$parsed = resanyar_local_timestamp( $matches[1] . ' ' . $matches[2] . ':00' );
+			if ( $parsed > time() ) {
+				$timestamp = (int) $parsed;
+			}
+		}
+
+		$previous = Resanyar_Dispatcher::get_schedule_time( $post_id );
+
+		if ( $timestamp > 0 ) {
+			update_post_meta( $post_id, Resanyar_Dispatcher::SCHEDULE_META, $timestamp );
+		} else {
+			delete_post_meta( $post_id, Resanyar_Dispatcher::SCHEDULE_META );
+		}
+
+		if ( $timestamp !== $previous && 'publish' === get_post_status( $post_id ) ) {
+			Resanyar_Dispatcher::reschedule_post( $post_id );
+		}
 	}
 
 	/**

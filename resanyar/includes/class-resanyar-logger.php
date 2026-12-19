@@ -116,8 +116,9 @@ class Resanyar_Logger {
 		$patterns = array(
 			'#/api/[A-Za-z0-9._\-]{6,}#'      => '/api/••••',
 			'#/bot[0-9]+:[A-Za-z0-9_\-]{6,}#' => '/bot••••',
+			'#/file/bot[^/\s]+/#i'            => '/file/bot••••/',
 			'#/v3/[A-Za-z0-9._\-]{6,}#'       => '/v3/••••',
-			'#([?&](?:token|access_token|api_key)=)[^&\s]+#i' => '$1••••',
+			'#([?&](?:token|access_token|api_key|secret)=)[^&\s]+#i' => '$1••••',
 		);
 
 		$text = preg_replace( array_keys( $patterns ), array_values( $patterns ), $text );

@@ -24,7 +24,16 @@ class Resanyar_Settings {
 	 * @return string[]
 	 */
 	public static function platform_keys() {
-		return array( 'eitaa', 'bale', 'telegram', 'rubika', 'soroush' );
+		return array( 'eitaa', 'bale', 'telegram', 'rubika', 'soroush', 'webhook' );
+	}
+
+	/**
+	 * Platforms that provide a Telegram-compatible bot API (used by the bot module).
+	 *
+	 * @return string[]
+	 */
+	public static function bot_platform_keys() {
+		return array( 'bale', 'telegram' );
 	}
 
 	/**
@@ -37,6 +46,7 @@ class Resanyar_Settings {
 			'enabled'     => 0,
 			'token'       => '',
 			'chat_id'     => '',
+			'channels'    => array(),
 			'delay'       => 30,
 			'disable_ssl' => 0,
 		);
@@ -47,6 +57,7 @@ class Resanyar_Settings {
 		}
 		$platforms['telegram']['proxy_enabled'] = 0;
 		$platforms['telegram']['proxy_url']     = '';
+		$platforms['webhook']['url']            = '';
 
 		$templates = array();
 		foreach ( Resanyar_Template::site_types() as $type => $info ) {
@@ -64,6 +75,24 @@ class Resanyar_Settings {
 				'bold_title'      => 1,
 				'max_description' => 1200,
 				'debug_mode'      => 0,
+				'retry_enabled'   => 1,
+				'retry_max'       => 3,
+				'notify_errors'   => 1,
+			),
+			'bot'       => array(
+				'enabled'             => 0,
+				'platform'            => '',
+				'allowed_users'       => '',
+				'allowed_chats'       => '',
+				'webhook_secret'      => '',
+				'publish_enabled'     => 1,
+				'publish_post_type'   => 'post',
+				'publish_status'      => 'draft',
+				'publish_categories'  => 12,
+				'comments_enabled'    => 0,
+				'comments_mode'       => 'buttons',
+				'comments_status'     => 'pending',
+				'author'              => 0,
 			),
 			'site_type' => '',
 			'templates' => $templates,
@@ -331,6 +360,70 @@ class Resanyar_Settings {
 	}
 
 	/**
+	 * Bot module settings.
+	 *
+	 * @return array
+	 */
+	public static function bot() {
+		$all = self::all();
+		return isset( $all['bot'] ) && is_array( $all['bot'] ) ? $all['bot'] : array();
+	}
+
+	/**
+	 * Get a single bot setting.
+	 *
+	 * @param string $key     Setting key.
+	 * @param mixed  $default Fallback value.
+	 * @return mixed
+	 */
+	public static function get_bot( $key, $default = null ) {
+		$bot = self::bot();
+		return array_key_exists( $key, $bot ) ? $bot[ $key ] : $default;
+	}
+
+	/**
+	 * Normalized channel list of a platform. Falls back to the legacy single
+	 * chat_id field so settings saved by older versions keep working.
+	 *
+	 * @param string $platform Platform key.
+	 * @return array<int, array{chat_id:string,label:string}>
+	 */
+	public static function platform_channels( $platform ) {
+		$config   = self::platform( $platform );
+		$channels = array();
+		$seen     = array();
+
+		if ( isset( $config['channels'] ) && is_array( $config['channels'] ) ) {
+			foreach ( $config['channels'] as $row ) {
+				if ( ! is_array( $row ) ) {
+					continue;
+				}
+				$chat_id = isset( $row['chat_id'] ) ? trim( sanitize_text_field( (string) $row['chat_id'] ) ) : '';
+				if ( '' === $chat_id || isset( $seen[ $chat_id ] ) ) {
+					continue;
+				}
+				$seen[ $chat_id ]    = true;
+				$channels[]          = array(
+					'chat_id' => $chat_id,
+					'label'   => isset( $row['label'] ) ? trim( sanitize_text_field( (string) $row['label'] ) ) : '',
+				);
+			}
+		}
+
+		if ( empty( $channels ) && ! empty( $config['chat_id'] ) ) {
+			$chat_id = trim( sanitize_text_field( (string) $config['chat_id'] ) );
+			if ( '' !== $chat_id ) {
+				$channels[] = array(
+					'chat_id' => $chat_id,
+					'label'   => '',
+				);
+			}
+		}
+
+		return $channels;
+	}
+
+	/**
 	 * Replace a top-level section and persist.
 	 *
 	 * @param string $section Section key (general, fields, template, platforms).
@@ -383,6 +476,9 @@ class Resanyar_Settings {
 			? ( empty( $input['bold_title'] ) ? 0 : 1 )
 			: ( isset( $current['bold_title'] ) ? (int) $current['bold_title'] : 1 );
 
+		$retry_max = isset( $input['retry_max'] ) ? absint( $input['retry_max'] ) : 3;
+		$retry_max = max( 1, min( 10, $retry_max ) );
+
 		return array(
 			'post_types'      => $post_types,
 			'send_on_update'  => empty( $input['send_on_update'] ) ? 0 : 1,
@@ -393,6 +489,11 @@ class Resanyar_Settings {
 			'bold_title'      => $bold_title,
 			'max_description' => $max_description,
 			'debug_mode'      => empty( $input['debug_mode'] ) ? 0 : 1,
+			// The general form always renders these checkboxes, so a missing key
+			// in the submitted form means the box was unchecked.
+			'retry_enabled'   => empty( $input['retry_enabled'] ) ? 0 : 1,
+			'retry_max'       => $retry_max,
+			'notify_errors'   => empty( $input['notify_errors'] ) ? 0 : 1,
 		);
 	}
 
@@ -406,25 +507,187 @@ class Resanyar_Settings {
 		$clean = array();
 
 		foreach ( self::platform_keys() as $key ) {
-			$row = isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? $input[ $key ] : array();
-
-			$delay = isset( $row['delay'] ) ? absint( $row['delay'] ) : 30;
-			$delay = min( $delay, DAY_IN_SECONDS );
+			$row    = isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? $input[ $key ] : array();
+			$saved  = self::platform( $key );
+			$delay  = isset( $row['delay'] ) ? absint( $row['delay'] ) : ( isset( $saved['delay'] ) ? (int) $saved['delay'] : 30 );
+			$delay  = min( $delay, DAY_IN_SECONDS );
+			$channels = self::sanitize_channels( $row, $saved );
 
 			$clean[ $key ] = array(
 				'enabled'     => empty( $row['enabled'] ) ? 0 : 1,
 				'token'       => isset( $row['token'] ) ? sanitize_text_field( $row['token'] ) : '',
-				'chat_id'     => isset( $row['chat_id'] ) ? sanitize_text_field( $row['chat_id'] ) : '',
+				'chat_id'     => isset( $channels[0] ) ? $channels[0]['chat_id'] : '',
+				'channels'    => $channels,
 				'delay'       => $delay,
 				'disable_ssl' => empty( $row['disable_ssl'] ) ? 0 : 1,
 			);
 		}
 
-		$telegram                  = isset( $input['telegram'] ) && is_array( $input['telegram'] ) ? $input['telegram'] : array();
+		$telegram                           = isset( $input['telegram'] ) && is_array( $input['telegram'] ) ? $input['telegram'] : array();
 		$clean['telegram']['proxy_enabled'] = empty( $telegram['proxy_enabled'] ) ? 0 : 1;
-		$clean['telegram']['proxy_url']     = isset( $telegram['proxy_url'] ) ? esc_url_raw( trim( $telegram['proxy_url'] ) ) : '';
+		$clean['telegram']['proxy_url']     = isset( $telegram['proxy_url'] ) ? esc_url_raw( trim( (string) $telegram['proxy_url'] ) ) : '';
+
+		$webhook                            = isset( $input['webhook'] ) && is_array( $input['webhook'] ) ? $input['webhook'] : array();
+		$clean['webhook']['url']            = isset( $webhook['url'] ) ? self::sanitize_http_url( $webhook['url'] ) : '';
 
 		return $clean;
+	}
+
+	/**
+	 * Sanitize the multi-channel list of a platform.
+	 *
+	 * @param array $row   Submitted platform row.
+	 * @param array $saved Previously saved platform config.
+	 * @return array<int, array{chat_id:string,label:string}>
+	 */
+	protected static function sanitize_channels( array $row, array $saved ) {
+		$submitted = array_key_exists( 'channels', $row ) || ! empty( $row['channels_present'] );
+		if ( ! $submitted ) {
+			// The form did not include the channel repeater (e.g. webhook card); keep saved values.
+			$current = array();
+			if ( ! empty( $saved['channels'] ) && is_array( $saved['channels'] ) ) {
+				$current = $saved['channels'];
+			} elseif ( ! empty( $saved['chat_id'] ) ) {
+				$current = array(
+					array(
+						'chat_id' => $saved['chat_id'],
+						'label'   => '',
+					),
+				);
+			}
+			$input_rows = $current;
+		} else {
+			$input_rows = isset( $row['channels'] ) && is_array( $row['channels'] ) ? $row['channels'] : array();
+		}
+
+		$channels = array();
+		$seen     = array();
+		foreach ( $input_rows as $item ) {
+			if ( count( $channels ) >= 20 ) {
+				break;
+			}
+			if ( ! is_array( $item ) ) {
+				continue;
+			}
+			$chat_id = isset( $item['chat_id'] ) ? trim( sanitize_text_field( (string) $item['chat_id'] ) ) : '';
+			if ( '' === $chat_id || isset( $seen[ $chat_id ] ) || mb_strlen( $chat_id ) > 120 ) {
+				continue;
+			}
+			$label = isset( $item['label'] ) ? trim( sanitize_text_field( (string) $item['label'] ) ) : '';
+			if ( mb_strlen( $label ) > 60 ) {
+				$label = mb_substr( $label, 0, 60 );
+			}
+			$seen[ $chat_id ] = true;
+			$channels[]       = array(
+				'chat_id' => $chat_id,
+				'label'   => $label,
+			);
+		}
+
+		return $channels;
+	}
+
+	/**
+	 * Sanitize an http(s) URL, returning an empty string when invalid.
+	 *
+	 * @param mixed $url Raw URL.
+	 * @return string
+	 */
+	protected static function sanitize_http_url( $url ) {
+		$url   = trim( (string) wp_unslash( $url ) );
+		$clean = esc_url_raw( $url, array( 'http', 'https' ) );
+		if ( '' === $clean ) {
+			return '';
+		}
+		$scheme = wp_parse_url( $clean, PHP_URL_SCHEME );
+		return in_array( $scheme, array( 'http', 'https' ), true ) ? $clean : '';
+	}
+
+	/**
+	 * Sanitize bot settings.
+	 *
+	 * @param array $input Raw input.
+	 * @return array
+	 */
+	public static function sanitize_bot( array $input ) {
+		$current = self::bot();
+
+		$platform = isset( $input['platform'] ) ? sanitize_key( $input['platform'] ) : '';
+		if ( ! in_array( $platform, self::bot_platform_keys(), true ) ) {
+			$platform = '';
+		}
+
+		$secret = isset( $current['webhook_secret'] ) ? (string) $current['webhook_secret'] : '';
+		if ( ! empty( $input['regenerate_secret'] ) || '' === $secret ) {
+			$secret = wp_generate_password( 32, false, false );
+		}
+
+		$post_type = isset( $input['publish_post_type'] ) ? sanitize_key( $input['publish_post_type'] ) : 'post';
+		$public    = get_post_types( array( 'public' => true ), 'names' );
+		unset( $public['attachment'] );
+		if ( ! isset( $public[ $post_type ] ) ) {
+			$post_type = 'post';
+		}
+
+		$status = isset( $input['publish_status'] ) ? sanitize_key( $input['publish_status'] ) : 'draft';
+		if ( ! in_array( $status, array( 'draft', 'publish', 'pending' ), true ) ) {
+			$status = 'draft';
+		}
+
+		$mode = isset( $input['comments_mode'] ) ? sanitize_key( $input['comments_mode'] ) : 'buttons';
+		if ( ! in_array( $mode, array( 'buttons', 'notify' ), true ) ) {
+			$mode = 'buttons';
+		}
+
+		$comment_status = isset( $input['comments_status'] ) ? sanitize_key( $input['comments_status'] ) : 'pending';
+		if ( ! in_array( $comment_status, array( 'pending', 'all' ), true ) ) {
+			$comment_status = 'pending';
+		}
+
+		$categories = isset( $input['publish_categories'] ) ? absint( $input['publish_categories'] ) : 12;
+		$categories = min( $categories, 40 );
+
+		$allowed_users = self::sanitize_id_list( isset( $input['allowed_users'] ) ? $input['allowed_users'] : '' );
+		$allowed_chats = self::sanitize_id_list( isset( $input['allowed_chats'] ) ? $input['allowed_chats'] : '' );
+
+		$author = isset( $input['author'] ) ? absint( $input['author'] ) : 0;
+		if ( $author && ! user_can( $author, 'edit_posts' ) ) {
+			$author = 0;
+		}
+
+		return array(
+			'enabled'            => empty( $input['enabled'] ) ? 0 : 1,
+			'platform'           => $platform,
+			'allowed_users'      => implode( "\n", $allowed_users ),
+			'allowed_chats'      => implode( "\n", $allowed_chats ),
+			'webhook_secret'     => $secret,
+			'publish_enabled'    => empty( $input['publish_enabled'] ) ? 0 : 1,
+			'publish_post_type'  => $post_type,
+			'publish_status'     => $status,
+			'publish_categories' => $categories,
+			'comments_enabled'   => empty( $input['comments_enabled'] ) ? 0 : 1,
+			'comments_mode'      => $mode,
+			'comments_status'    => $comment_status,
+			'author'             => $author,
+		);
+	}
+
+	/**
+	 * Sanitize a newline/comma separated list of numeric Telegram/Bale IDs.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string[]
+	 */
+	public static function sanitize_id_list( $value ) {
+		$parts = preg_split( '/[\s,;،]+/u', (string) wp_unslash( $value ) );
+		$ids   = array();
+		foreach ( (array) $parts as $part ) {
+			$part = trim( (string) $part );
+			if ( '' !== $part && preg_match( '/^-?\d{1,20}$/', $part ) ) {
+				$ids[] = $part;
+			}
+		}
+		return array_slice( array_values( array_unique( $ids ) ), 0, 100 );
 	}
 
 	/**

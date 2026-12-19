@@ -134,6 +134,42 @@ unset( $post_types['attachment'] );
 					<p class="rsn-help"><?php esc_html_e( 'توضیحات طولانی‌تر کوتاه می‌شوند. مقدار ۰ یعنی بدون محدودیت.', 'resanyar' ); ?></p>
 				</div>
 			</section>
+
+			<section class="rsn-card">
+				<header class="rsn-card__head">
+					<h3><?php esc_html_e( 'تلاش مجدد و هشدار خطا', 'resanyar' ); ?></h3>
+				</header>
+
+				<label class="rsn-check rsn-check--row">
+					<input type="checkbox" name="resanyar[retry_enabled]" value="1" <?php checked( ! isset( $general['retry_enabled'] ) || ! empty( $general['retry_enabled'] ) ); ?> />
+					<span>
+						<strong><?php esc_html_e( 'تلاش مجدد خودکار در صورت خطا', 'resanyar' ); ?></strong>
+						<small><?php esc_html_e( 'اگر ارسال خودکار ناموفق باشد، با فاصلهٔ چند دقیقه‌ای دوباره تلاش می‌شود. فقط کانال‌هایی که ارسالشان ناموفق بوده دوباره ارسال می‌شوند.', 'resanyar' ); ?></small>
+					</span>
+				</label>
+
+				<div class="rsn-field rsn-field--small">
+					<label for="rsn-retry-max"><?php esc_html_e( 'حداکثر تعداد تلاش مجدد', 'resanyar' ); ?></label>
+					<input
+						type="number"
+						id="rsn-retry-max"
+						name="resanyar[retry_max]"
+						value="<?php echo esc_attr( isset( $general['retry_max'] ) ? (int) $general['retry_max'] : 3 ); ?>"
+						min="1"
+						max="10"
+						step="1"
+					/>
+					<p class="rsn-help"><?php esc_html_e( 'فاصلهٔ تلاش‌ها به‌صورت تدریجی زیاد می‌شود (۱، ۲، ۴ و … دقیقه، حداکثر ۱۵ دقیقه).', 'resanyar' ); ?></p>
+				</div>
+
+				<label class="rsn-check rsn-check--row">
+					<input type="checkbox" name="resanyar[notify_errors]" value="1" <?php checked( ! isset( $general['notify_errors'] ) || ! empty( $general['notify_errors'] ) ); ?> />
+					<span>
+						<strong><?php esc_html_e( 'اطلاع‌رسانی خطای نهایی به مدیر', 'resanyar' ); ?></strong>
+						<small><?php esc_html_e( 'پس از پایان همهٔ تلاش‌ها، یک ایمیل به مدیر سایت و در صورت فعال‌بودن ربات، یک پیام به گفت‌وگوهای مجاز فرستاده می‌شود.', 'resanyar' ); ?></small>
+					</span>
+				</label>
+			</section>
 		</div>
 
 		<div class="rsn-form__footer">

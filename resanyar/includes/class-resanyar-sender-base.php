@@ -215,13 +215,139 @@ abstract class Resanyar_Sender_Base {
 	}
 
 	/**
-	 * Whether token and chat ID are filled.
+	 * Whether token and at least one chat ID are filled.
 	 *
 	 * @return bool
 	 */
 	public function is_configured() {
 		$config = $this->get_config();
-		return '' !== trim( (string) $config['token'] ) && '' !== trim( (string) $config['chat_id'] );
+		return $this->has_credentials( $config ) && ! empty( $this->targets( $config ) );
+	}
+
+	/**
+	 * Whether the credentials required to send are present.
+	 *
+	 * @param array $config Platform config.
+	 * @return bool
+	 */
+	protected function has_credentials( array $config ) {
+		return '' !== trim( (string) $config['token'] );
+	}
+
+	/**
+	 * Delivery targets for a platform. Each channel configured for the platform
+	 * becomes one target so a post can be sent to several groups/channels.
+	 *
+	 * @param array $config Platform config.
+	 * @return array<int, array{chat_id:string,label:string,key:string}>
+	 */
+	protected function targets( array $config ) {
+		$targets = array();
+		foreach ( Resanyar_Settings::platform_channels( $this->platform ) as $channel ) {
+			$chat_id = isset( $channel['chat_id'] ) ? trim( (string) $channel['chat_id'] ) : '';
+			if ( '' === $chat_id ) {
+				continue;
+			}
+			$targets[] = array(
+				'chat_id' => $chat_id,
+				'label'   => isset( $channel['label'] ) ? (string) $channel['label'] : '',
+				'key'     => md5( $chat_id ),
+			);
+		}
+		return $targets;
+	}
+
+	/**
+	 * Map of channels that already received the post (channel hash => timestamp).
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string, int>
+	 */
+	protected function get_channel_sent( $post_id ) {
+		$value = get_post_meta( $post_id, $this->meta_key( 'channels_sent' ), true );
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+		$clean = array();
+		foreach ( $value as $key => $time ) {
+			if ( is_string( $key ) && '' !== $key ) {
+				$clean[ $key ] = (int) $time;
+			}
+		}
+		return $clean;
+	}
+
+	/**
+	 * Persist the map of channels that received the post.
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param array $map     Channel hash => timestamp.
+	 * @return void
+	 */
+	protected function save_channel_sent( $post_id, array $map ) {
+		update_post_meta( $post_id, $this->meta_key( 'channels_sent' ), $map );
+	}
+
+	/**
+	 * Clear the per-channel delivery map.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	protected function clear_channel_sent( $post_id ) {
+		delete_post_meta( $post_id, $this->meta_key( 'channels_sent' ) );
+	}
+
+	/**
+	 * Number of automatic retries already attempted for a post.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return int
+	 */
+	public function get_attempts( $post_id ) {
+		return (int) get_post_meta( $post_id, $this->meta_key( 'attempts' ), true );
+	}
+
+	/**
+	 * Store the retry counter.
+	 *
+	 * @param int $post_id  Post ID.
+	 * @param int $attempts Attempt count.
+	 * @return void
+	 */
+	public function set_attempts( $post_id, $attempts ) {
+		update_post_meta( $post_id, $this->meta_key( 'attempts' ), max( 0, (int) $attempts ) );
+	}
+
+	/**
+	 * Reset the retry counter and the failure notification flag.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	public function reset_retry_state( $post_id ) {
+		delete_post_meta( $post_id, $this->meta_key( 'attempts' ) );
+		delete_post_meta( $post_id, $this->meta_key( 'notified' ) );
+	}
+
+	/**
+	 * Whether the admin has already been notified about the final failure.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public function is_failure_notified( $post_id ) {
+		return (bool) get_post_meta( $post_id, $this->meta_key( 'notified' ), true );
+	}
+
+	/**
+	 * Mark the failure notification as sent.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return void
+	 */
+	public function mark_failure_notified( $post_id ) {
+		update_post_meta( $post_id, $this->meta_key( 'notified' ), time() );
 	}
 
 	/**
@@ -389,11 +515,42 @@ abstract class Resanyar_Sender_Base {
 		}
 
 		$config = $this->get_config();
-		if ( '' === trim( (string) $config['token'] ) || '' === trim( (string) $config['chat_id'] ) ) {
-			return $this->fail( __( 'توکن یا شناسهٔ کانال تنظیم نشده است.', 'resanyar' ) );
+		if ( ! $this->has_credentials( $config ) ) {
+			return $this->fail( __( 'توکن یا کلید تنظیم نشده است.', 'resanyar' ) );
 		}
 
-		if ( ! $args['force'] && $this->is_already_sent( $post_id ) ) {
+		$targets = $this->targets( $config );
+		if ( empty( $targets ) ) {
+			return $this->fail( __( 'شناسهٔ کانال یا گروه تنظیم نشده است.', 'resanyar' ) );
+		}
+
+		$is_test  = ( 'test' === $context );
+		$sent_map = $this->get_channel_sent( $post_id );
+
+		if ( $args['force'] && ! $is_test ) {
+			$sent_map = array();
+			$this->clear_channel_sent( $post_id );
+			$this->reset_sent( $post_id );
+			if ( 'manual' === $context ) {
+				$this->reset_retry_state( $post_id );
+			}
+		} elseif ( ! $args['force'] && $this->is_already_sent( $post_id ) ) {
+			return array(
+				'success' => false,
+				'skipped' => true,
+				'error'   => __( 'این مطلب قبلاً ارسال شده است.', 'resanyar' ),
+			);
+		}
+
+		$pending = array();
+		foreach ( $targets as $index => $target ) {
+			$target['position'] = $index;
+			if ( $args['force'] || $is_test || ! isset( $sent_map[ $target['key'] ] ) ) {
+				$pending[] = $target;
+			}
+		}
+
+		if ( empty( $pending ) ) {
 			return array(
 				'success' => false,
 				'skipped' => true,
@@ -408,13 +565,16 @@ abstract class Resanyar_Sender_Base {
 
 		set_transient( $lock_key, time(), 2 * MINUTE_IN_SECONDS );
 
+		$errors    = array();
+		$successes = 0;
+
 		try {
 			$data               = Resanyar_Fields::collect( $post_id );
 			$data['title_line'] = Resanyar_Template::title_line( $data );
 			$data['caption']    = Resanyar_Template::render( Resanyar_Settings::template(), $data );
 
-			if ( '' === trim( $data['caption'] ) && empty( $data['image_url'] ) ) {
-				$result = $this->fail( __( 'محتوایی برای ارسال وجود ندارد.', 'resanyar' ) );
+			if ( '' === trim( $data['caption'] ) && ( empty( $data['image_url'] ) || empty( Resanyar_Settings::get_general( 'send_image', 1 ) ) ) ) {
+				$errors[] = __( 'محتوایی برای ارسال وجود ندارد.', 'resanyar' );
 			} else {
 				/**
 				 * Fires right before a post is sent to a platform.
@@ -425,26 +585,60 @@ abstract class Resanyar_Sender_Base {
 				 */
 				do_action( 'resanyar_before_send', $post_id, $this->platform, $data );
 
-				$result = $this->dispatch( $data, $config );
+				foreach ( $pending as $target ) {
+					$target_config           = $config;
+					$target_config['chat_id'] = $target['chat_id'];
+
+					try {
+						$result = $this->dispatch( $data, $target_config );
+					} catch ( \Throwable $exception ) {
+						$result = $this->fail( $exception->getMessage() );
+					}
+
+					if ( ! empty( $result['success'] ) ) {
+						$successes++;
+						if ( ! $is_test ) {
+							$sent_map[ $target['key'] ] = time();
+							$this->save_channel_sent( $post_id, $sent_map );
+						}
+						continue;
+					}
+
+					$message = isset( $result['error'] ) && '' !== $result['error']
+						? (string) $result['error']
+						: __( 'خطای نامشخص در ارسال.', 'resanyar' );
+
+					if ( count( $targets ) > 1 ) {
+						$label = '' !== $target['label']
+							? $target['label']
+							/* translators: %d: channel number. */
+							: sprintf( __( 'کانال %d', 'resanyar' ), (int) $target['position'] + 1 );
+						$message = $label . ': ' . $message;
+					}
+
+					$errors[] = $message;
+				}
 			}
 		} catch ( \Throwable $exception ) {
-			$result = $this->fail( $exception->getMessage() );
+			$errors[] = $exception->getMessage();
 		} finally {
 			delete_transient( $lock_key );
 		}
 
-		if ( ! empty( $result['success'] ) ) {
-			if ( 'test' !== $context ) {
+		if ( empty( $errors ) && $successes > 0 ) {
+			if ( ! $is_test ) {
 				$this->mark_sent( $post_id );
+				$this->reset_retry_state( $post_id );
 			}
 			$this->clear_last_error( $post_id );
 			Resanyar_Stats::add( $post_id, $this->platform, 'success' );
 			Resanyar_Logger::info(
 				sprintf(
-					/* translators: 1: post ID, 2: context. */
-					__( 'مطلب %1$d با موفقیت ارسال شد (منبع: %2$s).', 'resanyar' ),
+					/* translators: 1: post ID, 2: context, 3: number of channels. */
+					__( 'مطلب %1$d با موفقیت ارسال شد (منبع: %2$s، کانال‌ها: %3$d).', 'resanyar' ),
 					$post_id,
-					$context
+					$context,
+					$successes
 				),
 				$this->platform
 			);
@@ -456,7 +650,15 @@ abstract class Resanyar_Sender_Base {
 			 * @param string $platform Platform key.
 			 * @param array  $result   Result array.
 			 */
-			do_action( 'resanyar_after_send', $post_id, $this->platform, $result );
+			do_action(
+				'resanyar_after_send',
+				$post_id,
+				$this->platform,
+				array(
+					'success' => true,
+					'channels' => $successes,
+				)
+			);
 
 			return array(
 				'success' => true,
@@ -464,10 +666,22 @@ abstract class Resanyar_Sender_Base {
 			);
 		}
 
-		$error = isset( $result['error'] ) && '' !== $result['error'] ? $result['error'] : __( 'خطای نامشخص در ارسال.', 'resanyar' );
+		if ( $successes > 0 ) {
+			Resanyar_Stats::add( $post_id, $this->platform, 'success' );
+		}
+
+		$error = implode( '؛ ', array_map( array( 'Resanyar_Logger', 'redact' ), $errors ) );
+		if ( '' === $error ) {
+			$error = __( 'خطای نامشخص در ارسال.', 'resanyar' );
+		}
+		if ( $successes > 0 ) {
+			$error = __( 'برخی کانال‌ها ارسال نشدند؛ ', 'resanyar' ) . $error;
+		}
 		$error = Resanyar_Logger::redact( $error );
 
-		$this->set_last_error( $post_id, $error );
+		if ( ! $is_test ) {
+			$this->set_last_error( $post_id, $error );
+		}
 		Resanyar_Stats::add( $post_id, $this->platform, 'error', $error );
 		Resanyar_Logger::error(
 			sprintf(
@@ -479,10 +693,92 @@ abstract class Resanyar_Sender_Base {
 			$this->platform
 		);
 
-		return array(
+		$response = array(
 			'success' => false,
 			'error'   => $error,
 		);
+
+		if ( ! $is_test ) {
+			$scheduled = $this->maybe_schedule_retry( $post_id, $context );
+			if ( $scheduled ) {
+				$response['retry_scheduled'] = true;
+				$response['retry_at']        = $scheduled;
+			} else {
+				$this->maybe_notify_failure( $post_id, $error );
+			}
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Schedule an automatic retry when a send fails.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $context Send context.
+	 * @return int Timestamp of the scheduled retry, or 0 when none was scheduled.
+	 */
+	protected function maybe_schedule_retry( $post_id, $context ) {
+		if ( ! in_array( $context, array( 'auto', 'retry' ), true ) ) {
+			return 0;
+		}
+
+		if ( ! Resanyar_Settings::get_general( 'retry_enabled', 1 ) ) {
+			return 0;
+		}
+
+		$max      = max( 1, min( 10, (int) Resanyar_Settings::get_general( 'retry_max', 3 ) ) );
+		$attempts = $this->get_attempts( $post_id );
+
+		if ( $attempts >= $max ) {
+			return 0;
+		}
+
+		$attempts++;
+		$this->set_attempts( $post_id, $attempts );
+
+		// Back-off: 1, 2, 4, 8… minutes, capped at 15 minutes.
+		$delay = min( 15 * MINUTE_IN_SECONDS, MINUTE_IN_SECONDS * (int) pow( 2, min( 4, $attempts - 1 ) ) );
+		$when  = Resanyar_Dispatcher::schedule_retry( $post_id, $this->platform, $attempts, $delay );
+
+		if ( ! $when ) {
+			return 0;
+		}
+
+		Resanyar_Logger::warning(
+			sprintf(
+				/* translators: 1: post ID, 2: platform name, 3: attempt number, 4: max attempts, 5: delay. */
+				__( 'ارسال مطلب %1$d به %2$s ناموفق بود؛ تلاش مجدد %3$d از %4$d برای %5$s دیگر زمان‌بندی شد.', 'resanyar' ),
+				$post_id,
+				$this->name,
+				$attempts,
+				$max,
+				human_time_diff( time(), $when )
+			),
+			$this->platform
+		);
+
+		return $when;
+	}
+
+	/**
+	 * Notify the site admin once after the final failed attempt.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $error   Error message.
+	 * @return void
+	 */
+	protected function maybe_notify_failure( $post_id, $error ) {
+		if ( ! Resanyar_Settings::get_general( 'notify_errors', 1 ) ) {
+			return;
+		}
+
+		if ( $this->is_failure_notified( $post_id ) ) {
+			return;
+		}
+
+		$this->mark_failure_notified( $post_id );
+		Resanyar_Dispatcher::notify_failure( $this, $post_id, $error );
 	}
 
 	/**

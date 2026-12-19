@@ -58,6 +58,10 @@ final class Resanyar_Plugin {
 		add_action( 'transition_post_status', array( $this, 'on_transition_post_status' ), 20, 3 );
 		add_action( 'post_updated', array( $this, 'on_post_updated' ), 20, 3 );
 		add_action( Resanyar_Dispatcher::HOOK, array( 'Resanyar_Dispatcher', 'handle_event' ), 10, 2 );
+		add_action( Resanyar_Dispatcher::RETRY_HOOK, array( 'Resanyar_Dispatcher', 'handle_retry' ), 10, 3 );
+
+		// Bot webhook and modules (publish from messenger, comment management).
+		new Resanyar_Bot();
 
 		// Admin, AJAX and meta box.
 		new Resanyar_Ajax();

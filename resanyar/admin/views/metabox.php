@@ -78,6 +78,22 @@ $published = isset( $post ) && $post instanceof WP_Post && 'publish' === $post->
 		<p class="rsn-metabox__hint"><?php esc_html_e( 'برای ارسال دستی به دسترسی مدیر نیاز است.', 'resanyar' ); ?></p>
 	<?php endif; ?>
 
+	<?php
+	$schedule_ts = isset( $post ) && $post instanceof WP_Post ? Resanyar_Dispatcher::get_schedule_time( $post->ID ) : 0;
+	$schedule_at = $schedule_ts > 0 ? wp_date( 'Y-m-d\TH:i', $schedule_ts ) : '';
+	?>
+	<div class="rsn-field rsn-schedule">
+		<label for="rsn-schedule-at"><?php esc_html_e( 'زمان ارسال دلخواه', 'resanyar' ); ?></label>
+		<input
+			type="datetime-local"
+			id="rsn-schedule-at"
+			name="resanyar_schedule_at"
+			value="<?php echo esc_attr( $schedule_at ); ?>"
+			dir="ltr"
+		/>
+		<p class="rsn-metabox__hint"><?php esc_html_e( 'اختیاری. اگر زمانی انتخاب شود، ارسال خودکار پلتفرم‌ها به‌جای تأخیر پیش‌فرض در همان زمان انجام می‌شود. برای حذف، مقدار را پاک کنید.', 'resanyar' ); ?></p>
+	</div>
+
 	<p class="rsn-metabox__hint">
 		<a href="<?php echo esc_url( Resanyar_Admin::page_url( 'resanyar-platforms' ) ); ?>">
 			<?php esc_html_e( 'تنظیمات پلتفرم‌ها', 'resanyar' ); ?>

@@ -31,6 +31,10 @@ class Resanyar_Admin {
 				'title' => __( 'پلتفرم‌ها', 'resanyar' ),
 				'view'  => 'platforms',
 			),
+			'resanyar-bot'       => array(
+				'title' => __( 'ربات', 'resanyar' ),
+				'view'  => 'bot',
+			),
 			'resanyar-template'  => array(
 				'title' => __( 'قالب پیام', 'resanyar' ),
 				'view'  => 'template',
@@ -64,6 +68,7 @@ class Resanyar_Admin {
 		add_filter( 'admin_body_class', array( $this, 'body_class' ) );
 		add_action( 'admin_post_resanyar_save_general', array( $this, 'save_general' ) );
 		add_action( 'admin_post_resanyar_save_platforms', array( $this, 'save_platforms' ) );
+		add_action( 'admin_post_resanyar_save_bot', array( $this, 'save_bot' ) );
 		add_action( 'admin_post_resanyar_save_template', array( $this, 'save_template' ) );
 		add_action( 'admin_post_resanyar_clear_logs', array( $this, 'clear_logs' ) );
 		add_action( 'admin_post_resanyar_clear_stats', array( $this, 'clear_stats' ) );
@@ -131,6 +136,7 @@ class Resanyar_Admin {
 		$icons = array(
 			'resanyar'           => '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
 			'resanyar-platforms' => '<circle cx="6" cy="12" r="2.4"/><circle cx="17.5" cy="6" r="2.4"/><circle cx="17.5" cy="18" r="2.4"/><path d="M8.1 10.9 15.4 7.4M8.1 13.1l7.3 3.5"/>',
+			'resanyar-bot'       => '<rect x="4" y="8" width="16" height="11" rx="2.6"/><path d="M12 8V4M8.5 13h.01M15.5 13h.01M9 16h6"/>',
 			'resanyar-template'  => '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8.5h10M7 12h10M7 15.5h6"/>',
 			'resanyar-general'   => '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
 			'resanyar-test'      => '<path d="M4 12l15-7-4.5 14-3-5.5L4 12z"/>',
@@ -393,6 +399,20 @@ class Resanyar_Admin {
 		Resanyar_Settings::update_section( 'platforms', Resanyar_Settings::sanitize_platforms( $input ) );
 
 		$this->redirect( 'resanyar-platforms', 'saved' );
+	}
+
+	/**
+	 * Save bot settings.
+	 *
+	 * @return void
+	 */
+	public function save_bot() {
+		$this->guard( 'resanyar_save_bot', 'resanyar_nonce' );
+
+		$input = isset( $_POST['resanyar'] ) && is_array( $_POST['resanyar'] ) ? wp_unslash( $_POST['resanyar'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in Resanyar_Settings::sanitize_bot().
+		Resanyar_Settings::update_section( 'bot', Resanyar_Settings::sanitize_bot( $input ) );
+
+		$this->redirect( 'resanyar-bot', 'saved' );
 	}
 
 	/**

@@ -33,11 +33,20 @@ $focus     = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] 
 				<?php
 				$config  = isset( $platforms[ $key ] ) ? $platforms[ $key ] : array();
 				$enabled = ! empty( $config['enabled'] );
-				$token   = isset( $config['token'] ) ? $config['token'] : '';
-				$chat_id = isset( $config['chat_id'] ) ? $config['chat_id'] : '';
-				$delay   = isset( $config['delay'] ) ? (int) $config['delay'] : 30;
-				$no_ssl  = ! empty( $config['disable_ssl'] );
-				$focused = $focus === $key;
+				$token    = isset( $config['token'] ) ? $config['token'] : '';
+				$delay    = isset( $config['delay'] ) ? (int) $config['delay'] : 30;
+				$no_ssl   = ! empty( $config['disable_ssl'] );
+				$focused  = $focus === $key;
+				$is_hook  = ( 'webhook' === $key );
+				$channels = $is_hook ? array() : Resanyar_Settings::platform_channels( $key );
+				if ( ! $is_hook && empty( $channels ) ) {
+					$channels = array(
+						array(
+							'chat_id' => '',
+							'label'   => '',
+						),
+					);
+				}
 				?>
 				<section class="rsn-card rsn-platform<?php echo $enabled ? ' is-enabled' : ''; ?><?php echo $focused ? ' is-focused' : ''; ?>" id="rsn-platform-<?php echo esc_attr( $key ); ?>" data-platform="<?php echo esc_attr( $key ); ?>">
 					<header class="rsn-platform__head">
@@ -57,7 +66,7 @@ $focus     = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] 
 					<p class="rsn-platform__hint"><?php echo esc_html( $sender->get_docs_hint() ); ?></p>
 
 					<div class="rsn-field">
-						<label for="rsn-<?php echo esc_attr( $key ); ?>-token"><?php esc_html_e( 'توکن ربات', 'resanyar' ); ?></label>
+						<label for="rsn-<?php echo esc_attr( $key ); ?>-token"><?php echo $is_hook ? esc_html__( 'کلید امضای درخواست (HMAC-SHA256)', 'resanyar' ) : esc_html__( 'توکن ربات', 'resanyar' ); ?></label>
 						<div class="rsn-input-wrap">
 							<input
 								type="password"
@@ -67,7 +76,7 @@ $focus     = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] 
 								autocomplete="off"
 								spellcheck="false"
 								dir="ltr"
-								placeholder="<?php esc_attr_e( 'مثلاً 123456:ABC-DEF…', 'resanyar' ); ?>"
+								placeholder="<?php echo $is_hook ? esc_attr__( 'یک رشتهٔ تصادفی و طولانی', 'resanyar' ) : esc_attr__( 'مثلاً 123456:ABC-DEF…', 'resanyar' ); ?>"
 							/>
 							<button type="button" class="rsn-eye" data-toggle-secret="<?php echo esc_attr( $key ); ?>" aria-label="<?php esc_attr_e( 'نمایش یا پنهان‌کردن توکن', 'resanyar' ); ?>">
 								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -75,18 +84,74 @@ $focus     = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] 
 						</div>
 					</div>
 
-					<div class="rsn-field">
-						<label for="rsn-<?php echo esc_attr( $key ); ?>-chat"><?php esc_html_e( 'شناسهٔ کانال یا گروه', 'resanyar' ); ?></label>
-						<input
-							type="text"
-							id="rsn-<?php echo esc_attr( $key ); ?>-chat"
-							name="resanyar[<?php echo esc_attr( $key ); ?>][chat_id]"
-							value="<?php echo esc_attr( $chat_id ); ?>"
-							dir="ltr"
-							spellcheck="false"
-							placeholder="<?php esc_attr_e( '@channel یا -1001234567890', 'resanyar' ); ?>"
-						/>
-					</div>
+					<?php if ( $is_hook ) : ?>
+						<div class="rsn-field">
+							<label for="rsn-<?php echo esc_attr( $key ); ?>-url"><?php esc_html_e( 'آدرس وب‌هوک', 'resanyar' ); ?></label>
+							<input
+								type="url"
+								id="rsn-<?php echo esc_attr( $key ); ?>-url"
+								name="resanyar[<?php echo esc_attr( $key ); ?>][url]"
+								value="<?php echo esc_attr( isset( $config['url'] ) ? $config['url'] : '' ); ?>"
+								dir="ltr"
+								spellcheck="false"
+								placeholder="https://example.com/webhook"
+							/>
+							<p class="rsn-help"><?php esc_html_e( 'بدنهٔ درخواست JSON است و با کلید بالا امضا می‌شود. سرویس مقصد می‌تواند امضای سربرگ X-Resanyar-Signature را با فرمول sha256=HMAC(بدنه) بررسی کند.', 'resanyar' ); ?></p>
+						</div>
+					<?php else : ?>
+						<div class="rsn-field">
+							<label><?php esc_html_e( 'کانال‌ها و گروه‌ها', 'resanyar' ); ?></label>
+							<div class="rsn-channels" data-channels data-channel-next="<?php echo esc_attr( count( $channels ) ); ?>">
+								<input type="hidden" name="resanyar[<?php echo esc_attr( $key ); ?>][channels_present]" value="1" />
+								<div class="rsn-channels__rows" data-channel-rows>
+									<?php foreach ( array_values( $channels ) as $index => $channel ) : ?>
+										<div class="rsn-channel" data-channel-row>
+											<input
+												type="text"
+												name="resanyar[<?php echo esc_attr( $key ); ?>][channels][<?php echo (int) $index; ?>][chat_id]"
+												value="<?php echo esc_attr( $channel['chat_id'] ); ?>"
+												dir="ltr"
+												spellcheck="false"
+												placeholder="<?php esc_attr_e( '@channel یا -1001234567890', 'resanyar' ); ?>"
+												aria-label="<?php esc_attr_e( 'شناسهٔ کانال یا گروه', 'resanyar' ); ?>"
+											/>
+											<input
+												type="text"
+												name="resanyar[<?php echo esc_attr( $key ); ?>][channels][<?php echo (int) $index; ?>][label]"
+												value="<?php echo esc_attr( $channel['label'] ); ?>"
+												placeholder="<?php esc_attr_e( 'برچسب (اختیاری)', 'resanyar' ); ?>"
+												aria-label="<?php esc_attr_e( 'برچسب کانال', 'resanyar' ); ?>"
+											/>
+											<button type="button" class="rsn-channel__remove" data-remove-channel aria-label="<?php esc_attr_e( 'حذف کانال', 'resanyar' ); ?>">×</button>
+										</div>
+									<?php endforeach; ?>
+								</div>
+								<template data-channel-template>
+									<div class="rsn-channel" data-channel-row>
+										<input
+											type="text"
+											name="resanyar[<?php echo esc_attr( $key ); ?>][channels][__i__][chat_id]"
+											value=""
+											dir="ltr"
+											spellcheck="false"
+											placeholder="<?php esc_attr_e( '@channel یا -1001234567890', 'resanyar' ); ?>"
+											aria-label="<?php esc_attr_e( 'شناسهٔ کانال یا گروه', 'resanyar' ); ?>"
+										/>
+										<input
+											type="text"
+											name="resanyar[<?php echo esc_attr( $key ); ?>][channels][__i__][label]"
+											value=""
+											placeholder="<?php esc_attr_e( 'برچسب (اختیاری)', 'resanyar' ); ?>"
+											aria-label="<?php esc_attr_e( 'برچسب کانال', 'resanyar' ); ?>"
+										/>
+										<button type="button" class="rsn-channel__remove" data-remove-channel aria-label="<?php esc_attr_e( 'حذف کانال', 'resanyar' ); ?>">×</button>
+									</div>
+								</template>
+								<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--small" data-add-channel><?php esc_html_e( 'افزودن کانال', 'resanyar' ); ?></button>
+							</div>
+							<p class="rsn-help"><?php esc_html_e( 'می‌توانید تا ۲۰ کانال یا گروه اضافه کنید؛ مطلب برای همهٔ آن‌ها ارسال می‌شود و اگر ارسال به یکی ناموفق باشد، فقط همان کانال دوباره تلاش می‌شود.', 'resanyar' ); ?></p>
+						</div>
+					<?php endif; ?>
 
 					<?php if ( 'telegram' === $key ) : ?>
 						<div class="rsn-subgroup">

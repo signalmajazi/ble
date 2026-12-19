@@ -31,6 +31,7 @@ class Resanyar_Manager {
 			'Resanyar_Sender_Telegram',
 			'Resanyar_Sender_Rubika',
 			'Resanyar_Sender_Soroush',
+			'Resanyar_Sender_Webhook',
 		);
 
 		foreach ( $defaults as $class_name ) {
@@ -122,7 +123,7 @@ class Resanyar_Manager {
 			$error       = $sender->get_last_error( $post_id );
 			$is_enabled  = $sender->is_enabled();
 			$post_active = $sender->is_send_enabled_for_post( $post_id );
-			$next        = wp_next_scheduled( Resanyar_Dispatcher::HOOK, array( (int) $post_id, $key ) );
+			$next        = Resanyar_Dispatcher::next_scheduled( $post_id, $key );
 
 			if ( $sent_time ) {
 				$state = 'sent';
