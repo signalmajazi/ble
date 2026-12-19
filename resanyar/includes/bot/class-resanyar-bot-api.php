@@ -77,6 +77,15 @@ class Resanyar_Bot_Api {
 	}
 
 	/**
+	 * Official API host root, used when no proxy is configured.
+	 *
+	 * @return string
+	 */
+	protected function official_root() {
+		return 'telegram' === $this->platform ? 'https://api.telegram.org' : 'https://tapi.bale.ai';
+	}
+
+	/**
 	 * API host root (without /bot<token>).
 	 *
 	 * @return string
@@ -89,10 +98,19 @@ class Resanyar_Bot_Api {
 					return $proxy;
 				}
 			}
-			return 'https://api.telegram.org';
 		}
 
-		return 'https://tapi.bale.ai';
+		return $this->official_root();
+	}
+
+	/**
+	 * URL-safe token segment. The colon that separates the bot ID from the
+	 * secret is kept as-is, which every Bot API server accepts in a path.
+	 *
+	 * @return string
+	 */
+	protected function token_segment() {
+		return str_replace( '%3A', ':', rawurlencode( $this->token ) );
 	}
 
 	/**
@@ -102,22 +120,59 @@ class Resanyar_Bot_Api {
 	 * @return string
 	 */
 	protected function method_url( $method ) {
-		return $this->root() . '/bot' . rawurlencode( $this->token ) . '/' . $method;
+		return $this->root() . '/bot' . $this->token_segment() . '/' . $method;
+	}
+
+	/**
+	 * Normalize and encode a file path returned by getFile.
+	 *
+	 * The messengers may return paths with characters such as spaces, plus
+	 * signs or unicode, so each segment is encoded instead of rejecting the
+	 * whole path. Traversal, control characters and query/fragment separators
+	 * are still refused.
+	 *
+	 * @param string $file_path Raw file path.
+	 * @return string Encoded path or empty string when invalid.
+	 */
+	protected function normalize_file_path( $file_path ) {
+		$file_path = str_replace( '\\', '/', trim( (string) $file_path ) );
+		$file_path = ltrim( $file_path, '/' );
+
+		if ( '' === $file_path || false !== strpos( $file_path, '..' ) || preg_match( '#[\x00-\x1F\x7F?\#]#', $file_path ) ) {
+			return '';
+		}
+
+		$parts = array();
+		foreach ( explode( '/', $file_path ) as $part ) {
+			if ( '' === $part ) {
+				continue;
+			}
+			$decoded = rawurldecode( $part );
+			if ( '' === $decoded || '.' === $decoded || '..' === $decoded ) {
+				return '';
+			}
+			$parts[] = rawurlencode( $decoded );
+		}
+
+		return implode( '/', $parts );
 	}
 
 	/**
 	 * Download URL for a file returned by getFile.
 	 *
 	 * @param string $file_path File path reported by the platform.
+	 * @param string $root      Optional API host root override.
 	 * @return string
 	 */
-	public function file_url( $file_path ) {
-		$file_path = ltrim( (string) $file_path, '/' );
-		if ( '' === $file_path || false !== strpos( $file_path, '..' ) || ! preg_match( '#^[A-Za-z0-9_\-./]+$#', $file_path ) ) {
+	public function file_url( $file_path, $root = '' ) {
+		$path = $this->normalize_file_path( $file_path );
+		if ( '' === $path ) {
 			return '';
 		}
 
-		return $this->root() . '/file/bot' . rawurlencode( $this->token ) . '/' . $file_path;
+		$base = '' !== $root ? untrailingslashit( (string) $root ) : $this->root();
+
+		return $base . '/file/bot' . $this->token_segment() . '/' . $path;
 	}
 
 	/**
@@ -148,7 +203,54 @@ class Resanyar_Bot_Api {
 		// send an empty object for parameterless methods (getMe, getWebhookInfo…).
 		$payload  = empty( $params ) ? new stdClass() : $params;
 		$response = Resanyar_Http::post_json( $this->method_url( $method ), $payload, $args );
-		$data     = isset( $response['data'] ) && is_array( $response['data'] ) ? $response['data'] : array();
+
+		return $this->parse_response( $response );
+	}
+
+	/**
+	 * Call a Bot API method with query-string parameters (GET).
+	 *
+	 * Used as a fallback where a server does not accept a JSON body for a
+	 * particular method.
+	 *
+	 * @param string $method  Method name.
+	 * @param array  $params  Parameters.
+	 * @param int    $timeout Timeout in seconds.
+	 * @return array{success:bool,data?:mixed,error?:string}
+	 */
+	protected function call_get( $method, array $params = array(), $timeout = 20 ) {
+		$method = preg_replace( '/[^A-Za-z]/', '', (string) $method );
+		if ( '' === $method ) {
+			return array(
+				'success' => false,
+				'error'   => __( 'نام متد ربات نامعتبر است.', 'resanyar' ),
+			);
+		}
+
+		$url = $this->method_url( $method );
+		if ( ! empty( $params ) ) {
+			$url .= '?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+		}
+
+		$response = Resanyar_Http::get(
+			$url,
+			array(
+				'timeout'   => absint( $timeout ),
+				'sslverify' => empty( $this->config['disable_ssl'] ),
+			)
+		);
+
+		return $this->parse_response( $response );
+	}
+
+	/**
+	 * Turn a normalized HTTP response into a Bot API result.
+	 *
+	 * @param array $response Response from Resanyar_Http.
+	 * @return array{success:bool,data?:mixed,error?:string}
+	 */
+	protected function parse_response( array $response ) {
+		$data = isset( $response['data'] ) && is_array( $response['data'] ) ? $response['data'] : array();
 
 		if ( ! empty( $data['ok'] ) || ( isset( $data['status'] ) && 'OK' === $data['status'] ) ) {
 			return array(
@@ -318,16 +420,70 @@ class Resanyar_Bot_Api {
 	 * @return array{success:bool,file_path?:string,error?:string}
 	 */
 	public function get_file( $file_id ) {
-		$result = $this->call( 'getFile', array( 'file_id' => (string) $file_id ) );
-		if ( empty( $result['success'] ) || ! is_array( $result['data'] ) || empty( $result['data']['file_path'] ) ) {
+		$file_id = trim( (string) $file_id );
+		if ( '' === $file_id ) {
 			return array(
 				'success' => false,
-				'error'   => isset( $result['error'] ) ? $result['error'] : __( 'فایل در پیام‌رسان یافت نشد.', 'resanyar' ),
+				'error'   => __( 'شناسهٔ فایل خالی است.', 'resanyar' ),
 			);
 		}
 
-		$path = (string) $result['data']['file_path'];
-		if ( '' === $this->file_url( $path ) ) {
+		// JSON POST is supported by Telegram and Bale, but some servers only
+		// accept query parameters for getFile; retry with GET when needed.
+		$result = $this->call( 'getFile', array( 'file_id' => $file_id ) );
+		if ( empty( $result['success'] ) ) {
+			$first_error = isset( $result['error'] ) ? (string) $result['error'] : '';
+			$fallback    = $this->call_get( 'getFile', array( 'file_id' => $file_id ) );
+			if ( ! empty( $fallback['success'] ) ) {
+				$result = $fallback;
+			} else {
+				$second_error = isset( $fallback['error'] ) ? (string) $fallback['error'] : '';
+				Resanyar_Logger::error(
+					sprintf(
+						/* translators: 1: first error, 2: second error. */
+						__( 'دریافت اطلاعات تصویر از پیام‌رسان ناموفق بود: %1$s | %2$s', 'resanyar' ),
+						'' !== $first_error ? $first_error : '—',
+						'' !== $second_error ? $second_error : '—'
+					),
+					$this->platform
+				);
+			}
+		}
+
+		$data = ! empty( $result['success'] ) && is_array( $result['data'] ) ? $result['data'] : array();
+		$path = '';
+		foreach ( array( 'file_path', 'filePath', 'path' ) as $key ) {
+			if ( ! empty( $data[ $key ] ) && is_string( $data[ $key ] ) ) {
+				$path = trim( $data[ $key ] );
+				break;
+			}
+		}
+
+		if ( '' === $path ) {
+			$error = ! empty( $result['error'] ) ? (string) $result['error'] : __( 'فایل در پیام‌رسان یافت نشد.', 'resanyar' );
+			Resanyar_Logger::error(
+				sprintf(
+					/* translators: %s: error message. */
+					__( 'مسیر تصویر در پاسخ پیام‌رسان پیدا نشد: %s', 'resanyar' ),
+					$error
+				),
+				$this->platform
+			);
+			return array(
+				'success' => false,
+				'error'   => $error,
+			);
+		}
+
+		if ( '' === $this->normalize_file_path( $path ) ) {
+			Resanyar_Logger::error(
+				sprintf(
+					/* translators: %s: file path. */
+					__( 'مسیر فایل تصویر نامعتبر است: %s', 'resanyar' ),
+					Resanyar_Logger::redact( $path )
+				),
+				$this->platform
+			);
 			return array(
 				'success' => false,
 				'error'   => __( 'مسیر فایل نامعتبر است.', 'resanyar' ),
@@ -341,34 +497,106 @@ class Resanyar_Bot_Api {
 	}
 
 	/**
+	 * Fetch the raw bytes of a file URL.
+	 *
+	 * Redirects are followed because the messenger may hand out a storage URL
+	 * that redirects; WordPress' download_url() is used as a fallback, which is
+	 * the method the previous plugin relied on.
+	 *
+	 * @param string $url File URL.
+	 * @return string File body or empty string on failure.
+	 */
+	protected function fetch_file( $url ) {
+		$limit = 10 * MB_IN_BYTES;
+		$args  = array(
+			'timeout'             => 30,
+			'redirection'         => 5,
+			'limit_response_size' => $limit,
+			'sslverify'           => empty( $this->config['disable_ssl'] ),
+			'user-agent'          => 'Resanyar/' . RESANYAR_VERSION,
+		);
+
+		$response = wp_remote_get( $url, $args );
+
+		if ( ! is_wp_error( $response ) ) {
+			$code = (int) wp_remote_retrieve_response_code( $response );
+			if ( $code >= 200 && $code < 300 ) {
+				$body = (string) wp_remote_retrieve_body( $response );
+				if ( '' !== $body && strlen( $body ) <= $limit ) {
+					return $body;
+				}
+			}
+			Resanyar_Logger::error(
+				sprintf(
+					/* translators: %d: HTTP status code. */
+					__( 'دانلود تصویر از پیام‌رسان ناموفق بود (کد %d).', 'resanyar' ),
+					$code
+				),
+				$this->platform
+			);
+		} else {
+			Resanyar_Logger::error(
+				sprintf(
+					/* translators: %s: error message. */
+					__( 'دانلود تصویر از پیام‌رسان ناموفق بود: %s', 'resanyar' ),
+					Resanyar_Logger::redact( $response->get_error_message() )
+				),
+				$this->platform
+			);
+		}
+
+		if ( ! function_exists( 'download_url' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+
+		$tmp = download_url( $url, 30 );
+		if ( is_wp_error( $tmp ) ) {
+			Resanyar_Logger::error(
+				sprintf(
+					/* translators: %s: error message. */
+					__( 'دانلود جایگزین تصویر ناموفق بود: %s', 'resanyar' ),
+					Resanyar_Logger::redact( $tmp->get_error_message() )
+				),
+				$this->platform
+			);
+			return '';
+		}
+
+		$body = (string) file_get_contents( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Temporary file.
+		@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		if ( '' === $body || strlen( $body ) > $limit ) {
+			return '';
+		}
+
+		return $body;
+	}
+
+	/**
 	 * Download a file sent to the bot into a temporary image file.
 	 *
 	 * @param string $file_path File path from get_file().
 	 * @return array{path:string,name:string,mime:string}|null
 	 */
 	public function download_image( $file_path ) {
-		$url = $this->file_url( $file_path );
-		if ( '' === $url ) {
-			return null;
+		$roots = array( $this->root() );
+		if ( untrailingslashit( $this->official_root() ) !== untrailingslashit( $this->root() ) ) {
+			$roots[] = $this->official_root();
 		}
 
-		$response = wp_remote_get(
-			$url,
-			array(
-				'timeout'             => 30,
-				'redirection'         => 0,
-				'limit_response_size' => 10 * MB_IN_BYTES,
-				'sslverify'           => empty( $this->config['disable_ssl'] ),
-				'user-agent'          => 'Resanyar/' . RESANYAR_VERSION,
-			)
-		);
-
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-			return null;
+		$body = '';
+		foreach ( $roots as $root ) {
+			$url = $this->file_url( $file_path, $root );
+			if ( '' === $url ) {
+				return null;
+			}
+			$body = $this->fetch_file( $url );
+			if ( '' !== $body ) {
+				break;
+			}
 		}
 
-		$body = wp_remote_retrieve_body( $response );
-		if ( '' === $body || strlen( $body ) > 10 * MB_IN_BYTES ) {
+		if ( '' === $body ) {
 			return null;
 		}
 
@@ -405,13 +633,40 @@ class Resanyar_Bot_Api {
 		);
 
 		if ( ! isset( $types[ $mime ] ) ) {
+			Resanyar_Logger::error(
+				sprintf(
+					/* translators: %s: mime type. */
+					__( 'فایل دانلودشده تصویر معتبر نیست (نوع: %s).', 'resanyar' ),
+					'' !== $mime ? $mime : '—'
+				),
+				$this->platform
+			);
 			@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			return null;
 		}
 
+		$name = 'bot-image.' . $types[ $mime ];
+		$base = basename( str_replace( '\\', '/', (string) $file_path ) );
+		$base = sanitize_file_name( rawurldecode( $base ) );
+		if ( '' !== $base ) {
+			$ext = strtolower( (string) pathinfo( $base, PATHINFO_EXTENSION ) );
+			if ( '' === $ext ) {
+				$base .= '.' . $types[ $mime ];
+			} elseif ( in_array( $ext, array( 'jpg', 'jpeg' ), true ) && 'jpg' === $types[ $mime ] ) {
+				// Keep the original extension.
+			} elseif ( $ext === $types[ $mime ] ) {
+				// Keep the original extension.
+			} else {
+				$base = (string) pathinfo( $base, PATHINFO_FILENAME ) . '.' . $types[ $mime ];
+			}
+			if ( '' !== trim( $base, '.' ) ) {
+				$name = $base;
+			}
+		}
+
 		return array(
 			'path' => $path,
-			'name' => 'bot-image.' . $types[ $mime ],
+			'name' => $name,
 			'mime' => $mime,
 		);
 	}

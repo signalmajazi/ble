@@ -382,7 +382,13 @@ class Resanyar_Bot {
 			return;
 		}
 
-		if ( 'publish' === $flow && ! empty( $message['photo'] ) && is_array( $message['photo'] ) ) {
+		$has_photo = ! empty( $message['photo'] ) && is_array( $message['photo'] );
+		$has_image_doc = ! $has_photo
+			&& ! empty( $message['document'] ) && is_array( $message['document'] )
+			&& isset( $message['document']['mime_type'] )
+			&& 0 === strpos( strtolower( (string) $message['document']['mime_type'] ), 'image/' );
+
+		if ( 'publish' === $flow && ( $has_photo || $has_image_doc ) ) {
 			if ( ! $this->publish->is_enabled() ) {
 				$api->send_message( $chat_id, esc_html__( 'قابلیت انتشار از پیام‌رسان در تنظیمات خاموش است.', 'resanyar' ) );
 				return;

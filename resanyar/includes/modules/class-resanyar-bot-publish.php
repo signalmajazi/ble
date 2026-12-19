@@ -336,12 +336,20 @@ class Resanyar_Bot_Publish {
 	 */
 	public function handle_photo( Resanyar_Bot_Api $api, $platform, $chat_id, $user_id, array $message, array $state ) {
 		$photos = isset( $message['photo'] ) && is_array( $message['photo'] ) ? $message['photo'] : array();
-		if ( empty( $photos ) ) {
-			return;
+		$file_id = '';
+
+		if ( ! empty( $photos ) ) {
+			$largest = end( $photos );
+			$file_id = is_array( $largest ) && isset( $largest['file_id'] ) ? (string) $largest['file_id'] : '';
+		} elseif ( ! empty( $message['document'] ) && is_array( $message['document'] ) ) {
+			// A photo sent "as a file" arrives as a document; accept it when it
+			// is an image so quality is preserved.
+			$mime = isset( $message['document']['mime_type'] ) ? strtolower( (string) $message['document']['mime_type'] ) : '';
+			if ( 0 === strpos( $mime, 'image/' ) && ! empty( $message['document']['file_id'] ) ) {
+				$file_id = (string) $message['document']['file_id'];
+			}
 		}
 
-		$largest = end( $photos );
-		$file_id = is_array( $largest ) && isset( $largest['file_id'] ) ? (string) $largest['file_id'] : '';
 		if ( '' === $file_id ) {
 			return;
 		}
