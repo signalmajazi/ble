@@ -29,6 +29,13 @@ final class Resanyar_Plugin {
 	public $manager;
 
 	/**
+	 * Bot core instance.
+	 *
+	 * @var Resanyar_Bot
+	 */
+	public $bot;
+
+	/**
 	 * Get the singleton instance.
 	 *
 	 * @return Resanyar_Plugin
@@ -61,7 +68,7 @@ final class Resanyar_Plugin {
 		add_action( Resanyar_Dispatcher::RETRY_HOOK, array( 'Resanyar_Dispatcher', 'handle_retry' ), 10, 3 );
 
 		// Bot webhook and modules (publish from messenger, comment management).
-		new Resanyar_Bot();
+		$this->bot = new Resanyar_Bot();
 
 		// Admin, AJAX and meta box.
 		new Resanyar_Ajax();

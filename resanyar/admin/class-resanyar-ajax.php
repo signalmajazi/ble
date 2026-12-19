@@ -27,6 +27,7 @@ class Resanyar_Ajax {
 		add_action( 'wp_ajax_resanyar_search_posts', array( $this, 'search_posts' ) );
 		add_action( 'wp_ajax_resanyar_lookup_post', array( $this, 'lookup_post' ) );
 		add_action( 'wp_ajax_resanyar_test_connection', array( $this, 'test_connection' ) );
+		add_action( 'wp_ajax_resanyar_bot_action', array( $this, 'bot_action' ) );
 	}
 
 	/**
@@ -337,5 +338,253 @@ class Resanyar_Ajax {
 		}
 
 		wp_send_json_success( array( 'results' => $results ) );
+	}
+
+	/**
+	 * Bot webhook operations from the bot page: status, set, delete, test and
+	 * sending the main button menu to an allowed chat.
+	 *
+	 * @return void
+	 */
+	public function bot_action() {
+		$this->verify_nonce();
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'دسترسی مجاز نیست.', 'resanyar' ) );
+		}
+
+		$op = isset( $_POST['op'] ) ? sanitize_key( wp_unslash( $_POST['op'] ) ) : '';
+		if ( ! in_array( $op, array( 'status', 'set', 'delete', 'test', 'sendmenu' ), true ) ) {
+			wp_send_json_error( __( 'درخواست نامعتبر است.', 'resanyar' ) );
+		}
+
+		$api = Resanyar_Bot::configured_api();
+		if ( ! $api ) {
+			wp_send_json_success(
+				array(
+					'rows' => array(
+						array(
+							'name'    => __( 'ربات آماده نیست', 'resanyar' ),
+							'success' => false,
+							'message' => __( 'ابتدا ربات را فعال کنید، پلتفرم را انتخاب کنید، توکن پلتفرم را در صفحهٔ پلتفرم‌ها وارد کنید و تنظیمات را ذخیره کنید.', 'resanyar' ),
+						),
+					),
+				)
+			);
+		}
+
+		$rows = array();
+
+		if ( 'set' === $op ) {
+			$sync = Resanyar_Bot::sync_webhook();
+			$rows[] = array(
+				'name'    => __( 'ثبت وب‌هوک و دستورها', 'resanyar' ),
+				'success' => ! empty( $sync['ok'] ),
+				'message' => ! empty( $sync['ok'] )
+					? __( 'آدرس وب‌هوک و منوی دستورها در پیام‌رسان ثبت شد.', 'resanyar' )
+					: $sync['error'],
+			);
+			$rows = array_merge( $rows, $this->bot_status_rows( $api ) );
+		} elseif ( 'delete' === $op ) {
+			$result = $api->delete_webhook();
+			$rows[] = array(
+				'name'    => __( 'حذف وب‌هوک', 'resanyar' ),
+				'success' => ! empty( $result['success'] ),
+				'message' => ! empty( $result['success'] )
+					? __( 'وب‌هوک حذف شد؛ دیگر پیامی به سایت فرستاده نمی‌شود.', 'resanyar' )
+					: ( isset( $result['error'] ) ? $result['error'] : __( 'حذف وب‌هوک ناموفق بود.', 'resanyar' ) ),
+			);
+		} elseif ( 'test' === $op ) {
+			$rows = $this->bot_status_rows( $api );
+			$rows[] = $this->bot_ping_row();
+		} elseif ( 'sendmenu' === $op ) {
+			$target = $this->bot_allowed_target();
+			if ( ! $target ) {
+				$rows[] = array(
+					'name'    => __( 'ارسال منوی دکمه‌ای', 'resanyar' ),
+					'success' => false,
+					'message' => __( 'ابتدا شناسهٔ کاربر یا گفت‌وگوی مجاز را وارد و ذخیره کنید تا پیام تست به آن ارسال شود.', 'resanyar' ),
+				);
+			} else {
+				$bot    = Resanyar_Plugin::instance()->bot;
+				$result = $bot ? $bot->send_main_menu( $api, $target ) : array(
+					'success' => false,
+					'error'   => __( 'ربات در دسترس نیست.', 'resanyar' ),
+				);
+				$rows[] = array(
+					'name'    => __( 'ارسال منوی دکمه‌ای', 'resanyar' ),
+					'success' => ! empty( $result['success'] ),
+					'message' => ! empty( $result['success'] )
+						? sprintf(
+							/* translators: %s: chat ID. */
+							__( 'منوی دکمه‌ای به گفت‌وگوی %s فرستاده شد؛ پیام‌رسان را باز کنید.', 'resanyar' ),
+							(string) $target
+						)
+						: ( isset( $result['error'] ) ? $result['error'] : __( 'ارسال پیام ناموفق بود.', 'resanyar' ) ),
+				);
+			}
+		} else {
+			$rows = $this->bot_status_rows( $api );
+		}
+
+		wp_send_json_success( array( 'rows' => $rows ) );
+	}
+
+	/**
+	 * Connection and webhook status rows.
+	 *
+	 * @param Resanyar_Bot_Api $api Bot API client.
+	 * @return array
+	 */
+	protected function bot_status_rows( Resanyar_Bot_Api $api ) {
+		$rows = array();
+
+		$me = $api->get_me();
+		if ( ! empty( $me['success'] ) && is_array( $me['data'] ) ) {
+			$username = isset( $me['data']['username'] ) ? (string) $me['data']['username'] : '';
+			$name     = isset( $me['data']['first_name'] ) ? (string) $me['data']['first_name'] : '';
+			$rows[]   = array(
+				'name'    => __( 'اتصال به پیام‌رسان', 'resanyar' ),
+				'success' => true,
+				'message' => trim( $name . ( '' !== $username ? ' (@' . $username . ')' : '' ) ),
+			);
+		} else {
+			$rows[] = array(
+				'name'    => __( 'اتصال به پیام‌رسان', 'resanyar' ),
+				'success' => false,
+				'message' => isset( $me['error'] ) ? (string) $me['error'] : __( 'اتصال برقرار نشد.', 'resanyar' ),
+			);
+		}
+
+		$info    = $api->get_webhook_info();
+		$current = Resanyar_Bot::configured_webhook_url();
+
+		if ( empty( $info['success'] ) || ! is_array( $info['data'] ) ) {
+			$rows[] = array(
+				'name'    => __( 'وضعیت وب‌هوک', 'resanyar' ),
+				'success' => false,
+				'message' => isset( $info['error'] ) ? (string) $info['error'] : __( 'وضعیت وب‌هوک دریافت نشد.', 'resanyar' ),
+			);
+			return $rows;
+		}
+
+		$data       = $info['data'];
+		$registered = isset( $data['url'] ) ? (string) $data['url'] : '';
+		$pending    = isset( $data['pending_update_count'] ) ? (int) $data['pending_update_count'] : 0;
+
+		if ( '' === $registered ) {
+			$rows[] = array(
+				'name'    => __( 'وضعیت وب‌هوک', 'resanyar' ),
+				'success' => false,
+				'message' => __( 'در پیام‌رسان وب‌هوکی ثبت نشده است؛ دکمهٔ «ثبت وب‌هوک» را بزنید.', 'resanyar' ),
+			);
+			return $rows;
+		}
+
+		$parts = array(
+			sprintf(
+				/* translators: %s: masked webhook URL. */
+				__( 'آدرس ثبت‌شده: %s', 'resanyar' ),
+				$this->mask_secret( $registered )
+			),
+			sprintf(
+				/* translators: %d: number of pending updates. */
+				__( 'پیام‌های در انتظار پردازش: %d', 'resanyar' ),
+				$pending
+			),
+		);
+
+		if ( ! empty( $data['last_error_message'] ) ) {
+			$parts[] = sprintf(
+				/* translators: %s: last webhook error message. */
+				__( 'آخرین خطای پیام‌رسان: %s', 'resanyar' ),
+				(string) $data['last_error_message']
+			);
+		}
+
+		$matches = $this->same_webhook( $registered, $current );
+		if ( ! $matches ) {
+			$parts[] = __( 'آدرس ثبت‌شده با آدرس این سایت یکی نیست؛ دکمهٔ «ثبت وب‌هوک» را بزنید.', 'resanyar' );
+		}
+
+		$rows[] = array(
+			'name'    => __( 'وضعیت وب‌هوک', 'resanyar' ),
+			'success' => $matches,
+			'message' => implode( ' — ', $parts ),
+		);
+
+		return $rows;
+	}
+
+	/**
+	 * Whether the site's webhook endpoint answers a signed empty POST.
+	 *
+	 * @return array
+	 */
+	protected function bot_ping_row() {
+		$url = Resanyar_Bot::configured_webhook_url();
+		if ( '' === $url ) {
+			return array(
+				'name'    => __( 'تست نقطهٔ پایانی وب‌هوک', 'resanyar' ),
+				'success' => false,
+				'message' => __( 'پلتفرم یا کد امنیتی وب‌هوک تنظیم نشده است.', 'resanyar' ),
+			);
+		}
+
+		$response = Resanyar_Http::post_json( $url, new stdClass(), array( 'timeout' => 15 ) );
+		$ok       = ! empty( $response['ok'] ) && 200 === (int) $response['code'];
+
+		return array(
+			'name'    => __( 'تست نقطهٔ پایانی وب‌هوک', 'resanyar' ),
+			'success' => $ok,
+			'message' => $ok
+				? __( 'آدرس وب‌هوک از اینترنت در دسترس است و کد امنیتی را می‌پذیرد.', 'resanyar' )
+				: sprintf(
+					/* translators: %s: HTTP error or status. */
+					__( 'پاسخ درست دریافت نشد؛ ممکن است افزونهٔ امنیتی، کش یا قواعد سرور جلوی درخواست‌ها را بگیرد. جزئیات: %s', 'resanyar' ),
+					! empty( $response['error'] ) ? (string) $response['error'] : ( 'HTTP ' . (int) $response['code'] )
+				),
+		);
+	}
+
+	/**
+	 * First allowed chat, or first allowed user, for test messages.
+	 *
+	 * @return string Empty string when no allow-list is configured.
+	 */
+	protected function bot_allowed_target() {
+		$bot   = Resanyar_Settings::bot();
+		$chats = Resanyar_Settings::sanitize_id_list( isset( $bot['allowed_chats'] ) ? $bot['allowed_chats'] : '' );
+		if ( ! empty( $chats ) ) {
+			return (string) $chats[0];
+		}
+		$users = Resanyar_Settings::sanitize_id_list( isset( $bot['allowed_users'] ) ? $bot['allowed_users'] : '' );
+		return ! empty( $users ) ? (string) $users[0] : '';
+	}
+
+	/**
+	 * Compare two webhook URLs ignoring the secret query value order.
+	 *
+	 * @param string $a URL.
+	 * @param string $b URL.
+	 * @return bool
+	 */
+	protected function same_webhook( $a, $b ) {
+		if ( '' === $a || '' === $b ) {
+			return false;
+		}
+		$base_a = strtok( $a, '?' );
+		$base_b = strtok( $b, '?' );
+		return untrailingslashit( (string) $base_a ) === untrailingslashit( (string) $base_b );
+	}
+
+	/**
+	 * Hide the webhook secret before showing a URL in the admin.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	protected function mask_secret( $url ) {
+		return (string) preg_replace( '/([?&]secret=)[^&]*/i', '$1••••', (string) $url );
 	}
 }

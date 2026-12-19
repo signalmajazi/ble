@@ -173,12 +173,8 @@
 	background: rgba(255, 255, 255, .18);
 }
 
-.rsn-nav__item--shortcut {
-	background: rgba(255, 255, 255, .1);
-}
-
-.rsn-nav__item--shortcut:hover {
-	background: rgba(255, 255, 255, .18);
+.rsn-bot-actions {
+	flex-wrap: wrap;
 }
 
 .rsn-header__version {

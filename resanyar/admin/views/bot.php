@@ -36,9 +36,6 @@ $publish_type   = isset( $bot['publish_post_type'] ) ? sanitize_key( (string) $b
 $publish_status = isset( $bot['publish_status'] ) ? sanitize_key( (string) $bot['publish_status'] ) : 'draft';
 $comments_mode  = isset( $bot['comments_mode'] ) ? sanitize_key( (string) $bot['comments_mode'] ) : 'buttons';
 $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot['comments_status'] ) : 'pending';
-
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only UI state.
-$focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : '';
 ?>
 <div class="rsn-page">
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="rsn-form">
@@ -55,11 +52,12 @@ $focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) 
 		<nav class="rsn-subnav" aria-label="<?php esc_attr_e( 'بخش‌های تنظیمات ربات', 'resanyar' ); ?>">
 			<a href="#rsn-bot-guide"><?php esc_html_e( 'راهنمای ربات', 'resanyar' ); ?></a>
 			<a href="#rsn-bot-connect"><?php esc_html_e( 'اتصال و دسترسی', 'resanyar' ); ?></a>
+			<a href="#rsn-bot-webhook"><?php esc_html_e( 'وب‌هوک و تست', 'resanyar' ); ?></a>
 			<a href="#rsn-bot-publish"><?php esc_html_e( 'تنظیمات انتشار پست', 'resanyar' ); ?></a>
 			<a href="#rsn-bot-comments"><?php esc_html_e( 'تنظیمات کامنت‌ها', 'resanyar' ); ?></a>
 		</nav>
 
-		<section class="rsn-card rsn-bot-guide<?php echo 'guide' === $focus ? ' is-focus' : ''; ?>" id="rsn-bot-guide">
+		<section class="rsn-card rsn-bot-guide" id="rsn-bot-guide">
 			<header class="rsn-card__head">
 				<h3><?php esc_html_e( 'راهنمای ربات؛ داخل ربات چه دکمه‌ای بزنم؟', 'resanyar' ); ?></h3>
 			</header>
@@ -97,7 +95,7 @@ $focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) 
 							?>
 						</li>
 						<li><?php esc_html_e( 'در بخش «اتصال ربات» همین صفحه، تیک «فعال‌کردن ربات» را بزنید، پلتفرم را انتخاب کنید و ذخیره کنید.', 'resanyar' ); ?></li>
-						<li><?php esc_html_e( 'آدرس وب‌هوک را در پنل پیام‌رسان (setWebhook) ثبت کنید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'پس از ذخیره، آدرس وب‌هوک و منوی دستورها خودکار در پیام‌رسان ثبت می‌شود؛ اگر ثبت خودکار ناموفق بود، در بخش «وب‌هوک و تست» دکمهٔ «ثبت / به‌روزرسانی وب‌هوک» را بزنید.', 'resanyar' ); ?></li>
 						<li><?php esc_html_e( 'در بخش «دسترسی مجاز»، شناسهٔ کاربر یا گفت‌وگوی خود را وارد و ذخیره کنید. برای دیدن شناسه پس از افزودن، /id را به ربات بفرستید.', 'resanyar' ); ?></li>
 						<li><?php esc_html_e( 'برای انتشار پست، در «تنظیمات انتشار پست» تیک «فعال‌کردن ساخت مطلب از چت» و برای کامنت‌ها در «تنظیمات کامنت‌ها» تیک «فعال‌کردن اطلاع‌رسانی دیدگاه‌ها» را بزنید و ذخیره کنید.', 'resanyar' ); ?></li>
 						<li><?php esc_html_e( 'در ربات /start را بفرستید و از دکمه‌های منو استفاده کنید.', 'resanyar' ); ?></li>
@@ -158,7 +156,7 @@ $focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) 
 							</button>
 						<?php endif; ?>
 					</div>
-					<p class="rsn-help"><?php esc_html_e( 'این آدرس را در تنظیمات وب‌هوک ربات (setWebhook) قرار دهید. اگر پلتفرم شما اجازهٔ تعیین سربرگ امن بدهد، می‌توانید به‌جای پارامتر secret از سربرگ X-Resanyar-Secret یا X-Telegram-Bot-Api-Secret-Token با همین مقدار استفاده کنید.', 'resanyar' ); ?></p>
+					<p class="rsn-help"><?php esc_html_e( 'این آدرس با ذخیرهٔ تنظیمات به‌صورت خودکار در پیام‌رسان ثبت می‌شود. برای ثبت دستی، همین آدرس کامل (همراه با پارامتر secret) را در setWebhook قرار دهید؛ اگر پلتفرم اجازهٔ سربرگ امن بدهد، می‌توانید به‌جای پارامتر secret از سربرگ X-Resanyar-Secret یا X-Telegram-Bot-Api-Secret-Token با همین مقدار استفاده کنید.', 'resanyar' ); ?></p>
 				</div>
 
 				<label class="rsn-check rsn-check--row">
@@ -190,8 +188,34 @@ $focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) 
 			</section>
 		</div>
 
+		<section class="rsn-card" id="rsn-bot-webhook">
+			<header class="rsn-card__head">
+				<h3><?php esc_html_e( 'وب‌هوک و تست ربات', 'resanyar' ); ?></h3>
+			</header>
+			<p class="rsn-help"><?php esc_html_e( 'با هر بار ذخیرهٔ تنظیمات (وقتی ربات فعال و پلتفرم انتخاب شده باشد)، آدرس وب‌هوک و منوی دستورها خودکار در پیام‌رسان ثبت می‌شود. اگر دکمه‌های ربات در چت نیامد یا کار نکرد، این دکمه‌ها وضعیت واقعی را از خود پیام‌رسان می‌گیرند و مشکل را نشان می‌دهند:', 'resanyar' ); ?></p>
+			<div class="rsn-test__actions rsn-bot-actions">
+				<button type="button" class="rsn-btn rsn-btn--primary" data-rsn-bot-op="set">
+					<?php esc_html_e( 'ثبت / به‌روزرسانی وب‌هوک', 'resanyar' ); ?>
+				</button>
+				<button type="button" class="rsn-btn rsn-btn--ghost" data-rsn-bot-op="test">
+					<?php esc_html_e( 'تست وب‌هوک و اتصال', 'resanyar' ); ?>
+				</button>
+				<button type="button" class="rsn-btn rsn-btn--ghost" data-rsn-bot-op="sendmenu">
+					<?php esc_html_e( 'ارسال منوی دکمه‌ای به چت', 'resanyar' ); ?>
+				</button>
+				<button type="button" class="rsn-btn rsn-btn--ghost" data-rsn-bot-op="status">
+					<?php esc_html_e( 'بررسی وضعیت', 'resanyar' ); ?>
+				</button>
+				<button type="button" class="rsn-btn rsn-btn--danger-ghost" data-rsn-bot-op="delete">
+					<?php esc_html_e( 'حذف وب‌هوک', 'resanyar' ); ?>
+				</button>
+			</div>
+			<div class="rsn-connection-results" data-rsn-bot-output hidden></div>
+			<p class="rsn-help"><?php esc_html_e( '«ارسال منوی دکمه‌ای به چت» پیام منوی اصلی ربات را همراه دکمه‌ها به اولین شناسهٔ مجاز (گفت‌وگو یا کاربر) می‌فرستد تا دکمه‌ها را همان‌جا ببینید و امتحان کنید. اگر ربات هنوز در فهرست مجاز نیست، در چت ربات /start بفرستید تا شناسهٔ خودتان را نشان دهد.', 'resanyar' ); ?></p>
+		</section>
+
 		<div class="rsn-grid rsn-grid--two">
-			<section class="rsn-card<?php echo 'publish' === $focus ? ' is-focus' : ''; ?>" id="rsn-bot-publish">
+			<section class="rsn-card" id="rsn-bot-publish">
 				<header class="rsn-card__head">
 					<h3><?php esc_html_e( 'تنظیمات انتشار پست', 'resanyar' ); ?></h3>
 				</header>
@@ -255,7 +279,7 @@ $focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) 
 				</div>
 			</section>
 
-			<section class="rsn-card<?php echo 'comments' === $focus ? ' is-focus' : ''; ?>" id="rsn-bot-comments">
+			<section class="rsn-card" id="rsn-bot-comments">
 				<header class="rsn-card__head">
 					<h3><?php esc_html_e( 'تنظیمات کامنت‌ها', 'resanyar' ); ?></h3>
 				</header>

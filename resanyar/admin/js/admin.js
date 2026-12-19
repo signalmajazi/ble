@@ -936,6 +936,72 @@
 	}
 
 	/* ---------------------------------------------------------------
+	 * Bot page: webhook actions and tests
+	 * ------------------------------------------------------------- */
+	function initBot() {
+		var output = $('[data-rsn-bot-output]');
+		var buttons = $all('[data-rsn-bot-op]');
+		if (!output || !buttons.length) {
+			return;
+		}
+		var busy = false;
+
+		function render(rows) {
+			output.innerHTML = '';
+			(rows || []).forEach(function (row) {
+				var div = document.createElement('div');
+				div.className = 'rsn-result ' + (row.success ? 'rsn-result--ok' : 'rsn-result--err');
+				var body = document.createElement('div');
+				body.className = 'rsn-result__body';
+				var strong = document.createElement('strong');
+				strong.textContent = row.name || '';
+				var span = document.createElement('span');
+				span.textContent = row.message || '';
+				body.appendChild(strong);
+				body.appendChild(span);
+				div.appendChild(body);
+				output.appendChild(div);
+			});
+			output.hidden = false;
+		}
+
+		buttons.forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				if (busy) {
+					return;
+				}
+				var op = btn.getAttribute('data-rsn-bot-op');
+				if (!op) {
+					return;
+				}
+				busy = true;
+				buttons.forEach(function (b) {
+					b.disabled = true;
+				});
+				setBusy(btn, true, i18n.working || '…');
+				ajax('resanyar_bot_action', { op: op })
+					.then(function (result) {
+						if (result && result.success) {
+							render(result.data && result.data.rows);
+						} else {
+							render([{ success: false, name: i18n.botActionFail || 'انجام این عملیات ممکن نشد.', message: errorMessage(result) }]);
+						}
+					})
+					.catch(function (err) {
+						render([{ success: false, name: i18n.botActionFail || 'انجام این عملیات ممکن نشد.', message: err.message }]);
+					})
+					.then(function () {
+						busy = false;
+						setBusy(btn, false);
+						buttons.forEach(function (b) {
+							b.disabled = false;
+						});
+					});
+			});
+		});
+	}
+
+	/* ---------------------------------------------------------------
 	 * Copy buttons
 	 * ------------------------------------------------------------- */
 	function initCopy() {
@@ -989,5 +1055,6 @@
 		initCopy();
 		initTemplate();
 		initTest();
+		initBot();
 	});
 })();

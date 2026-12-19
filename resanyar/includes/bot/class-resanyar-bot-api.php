@@ -142,7 +142,12 @@ class Resanyar_Bot_Api {
 			'sslverify' => empty( $this->config['disable_ssl'] ),
 		);
 
-		$response = Resanyar_Http::post_fields( $this->method_url( $method ), $params, $args );
+		// JSON body with object values (keyboards, booleans) is accepted by both
+		// Telegram and Bale; form-encoded arrays with JSON strings are not reliable.
+		// An empty PHP array would encode as [] which some servers reject, so
+		// send an empty object for parameterless methods (getMe, getWebhookInfo…).
+		$payload  = empty( $params ) ? new stdClass() : $params;
+		$response = Resanyar_Http::post_json( $this->method_url( $method ), $payload, $args );
 		$data     = isset( $response['data'] ) && is_array( $response['data'] ) ? $response['data'] : array();
 
 		if ( ! empty( $data['ok'] ) || ( isset( $data['status'] ) && 'OK' === $data['status'] ) ) {
@@ -184,11 +189,11 @@ class Resanyar_Bot_Api {
 			'chat_id'                  => trim( (string) $chat_id ),
 			'text'                     => $text,
 			'parse_mode'               => 'HTML',
-			'disable_web_page_preview' => 'true',
+			'disable_web_page_preview' => true,
 		);
 
 		if ( is_array( $keyboard ) && ! empty( $keyboard ) ) {
-			$params['reply_markup'] = wp_json_encode( array( 'inline_keyboard' => array_values( $keyboard ) ) );
+			$params['reply_markup'] = array( 'inline_keyboard' => array_values( $keyboard ) );
 		}
 
 		return $this->call( 'sendMessage', $params );
@@ -209,21 +214,32 @@ class Resanyar_Bot_Api {
 			$text = mb_substr( $text, 0, 3997 ) . '…';
 		}
 
+		if ( absint( $message_id ) <= 0 ) {
+			return $this->send_message( $chat_id, $text, is_array( $keyboard ) && ! empty( $keyboard ) ? $keyboard : null );
+		}
+
 		$params = array(
 			'chat_id'                  => trim( (string) $chat_id ),
 			'message_id'               => absint( $message_id ),
 			'text'                     => $text,
 			'parse_mode'               => 'HTML',
-			'disable_web_page_preview' => 'true',
+			'disable_web_page_preview' => true,
 		);
 
 		if ( is_array( $keyboard ) ) {
-			$params['reply_markup'] = wp_json_encode( array( 'inline_keyboard' => array_values( $keyboard ) ) );
+			$params['reply_markup'] = array( 'inline_keyboard' => array_values( $keyboard ) );
 		}
 
 		$result = $this->call( 'editMessageText', $params );
-		if ( empty( $result['success'] ) && isset( $result['error'] ) && false !== stripos( (string) $result['error'], 'not modified' ) ) {
-			return array( 'success' => true );
+		if ( empty( $result['success'] ) && isset( $result['error'] ) ) {
+			$error = (string) $result['error'];
+			if ( false !== stripos( $error, 'not modified' ) ) {
+				return array( 'success' => true );
+			}
+			// The original message may be too old or deleted; send a fresh one.
+			if ( false !== stripos( $error, 'not found' ) || false !== stripos( $error, 'can\'t be edited' ) || false !== stripos( $error, 'message_id_invalid' ) ) {
+				return $this->send_message( $chat_id, $text, is_array( $keyboard ) && ! empty( $keyboard ) ? $keyboard : null );
+			}
 		}
 
 		return $result;
@@ -243,6 +259,56 @@ class Resanyar_Bot_Api {
 		}
 
 		return $this->call( 'answerCallbackQuery', $params );
+	}
+
+	/**
+	 * Basic information about the bot (getMe).
+	 *
+	 * @return array
+	 */
+	public function get_me() {
+		return $this->call( 'getMe', array(), 15 );
+	}
+
+	/**
+	 * Register the webhook URL with the messenger.
+	 *
+	 * The webhook secret travels inside the URL query string, which both Bale
+	 * and Telegram preserve when calling the endpoint.
+	 *
+	 * @param string $url Public webhook URL.
+	 * @return array
+	 */
+	public function set_webhook( $url ) {
+		return $this->call( 'setWebhook', array( 'url' => (string) $url ), 20 );
+	}
+
+	/**
+	 * Remove the registered webhook.
+	 *
+	 * @return array
+	 */
+	public function delete_webhook() {
+		return $this->call( 'deleteWebhook', array(), 15 );
+	}
+
+	/**
+	 * Current webhook state reported by the messenger.
+	 *
+	 * @return array
+	 */
+	public function get_webhook_info() {
+		return $this->call( 'getWebhookInfo', array(), 15 );
+	}
+
+	/**
+	 * Publish the chat command menu.
+	 *
+	 * @param array $commands List of command/description pairs.
+	 * @return array
+	 */
+	public function set_commands( array $commands ) {
+		return $this->call( 'setMyCommands', array( 'commands' => array_values( $commands ) ), 10 );
 	}
 
 	/**

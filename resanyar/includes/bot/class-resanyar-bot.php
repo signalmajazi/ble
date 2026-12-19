@@ -362,11 +362,12 @@ class Resanyar_Bot {
 			return;
 		}
 
+		$text = isset( $message['text'] ) && is_string( $message['text'] ) ? trim( $message['text'] ) : '';
+
 		if ( ! $this->is_allowed( $platform, $user_id, $chat_id ) ) {
+			$this->maybe_send_setup_hint( $api, $chat_id, $user_id, $text );
 			return;
 		}
-
-		$text = isset( $message['text'] ) && is_string( $message['text'] ) ? trim( $message['text'] ) : '';
 
 		if ( '' !== $text && '/' === $text[0] ) {
 			$this->handle_command( $api, $platform, $chat_id, $user_id, $text );
@@ -407,6 +408,41 @@ class Resanyar_Bot {
 	}
 
 	/**
+	 * When no allow-list is configured yet, reply to /start, /help and /id with
+	 * the sender's own IDs so the administrator can finish the setup. Once a
+	 * list exists, unknown senders stay ignored.
+	 *
+	 * @param Resanyar_Bot_Api $api     Bot API client.
+	 * @param int              $chat_id Chat ID.
+	 * @param int              $user_id User ID.
+	 * @param string           $text    Incoming text.
+	 * @return void
+	 */
+	protected function maybe_send_setup_hint( $api, $chat_id, $user_id, $text ) {
+		$bot   = Resanyar_Settings::bot();
+		$users = Resanyar_Settings::sanitize_id_list( isset( $bot['allowed_users'] ) ? $bot['allowed_users'] : '' );
+		$chats = Resanyar_Settings::sanitize_id_list( isset( $bot['allowed_chats'] ) ? $bot['allowed_chats'] : '' );
+
+		if ( ! empty( $users ) || ! empty( $chats ) ) {
+			return;
+		}
+
+		if ( ! preg_match( '#^/(start|help|id)(?:@\S+)?#i', trim( (string) $text ) ) ) {
+			return;
+		}
+
+		$api->send_message(
+			$chat_id,
+			sprintf(
+				/* translators: 1: user ID, 2: chat ID. */
+				__( 'ربات هنوز برای کسی مجاز نشده است. در پیشخوان وردپرس، صفحهٔ «ربات»، شناسه‌های زیر را در فهرست مجاز وارد و ذخیره کنید:' . "\n\n" . 'شناسهٔ کاربر: <code>%1$d</code>' . "\n" . 'شناسهٔ گفت‌وگو: <code>%2$d</code>', 'resanyar' ),
+				$user_id,
+				$chat_id
+			)
+		);
+	}
+
+	/**
 	 * Handle a callback query (inline button press).
 	 *
 	 * @param Resanyar_Bot_Api $api   Bot API client.
@@ -420,6 +456,12 @@ class Resanyar_Bot {
 		$message_id = isset( $query['message']['message_id'] ) ? (int) $query['message']['message_id'] : 0;
 		$query_id   = isset( $query['id'] ) ? sanitize_text_field( (string) $query['id'] ) : '';
 		$data       = isset( $query['data'] ) && is_string( $query['data'] ) ? trim( $query['data'] ) : '';
+
+		// Some updates (very old messages or inline mode) omit message.chat;
+		// in a private chat the chat ID equals the user ID.
+		if ( $chat_id <= 0 ) {
+			$chat_id = $user_id;
+		}
 
 		if ( '' === $query_id || '' === $data || $user_id <= 0 || $chat_id <= 0 ) {
 			return;
@@ -505,21 +547,17 @@ class Resanyar_Bot {
 	 * @return void
 	 */
 	public static function register_commands() {
-		if ( empty( Resanyar_Settings::get_bot( 'enabled', 0 ) ) ) {
-			return;
-		}
+		$result = self::sync_commands();
+		return ! empty( $result['success'] );
+	}
 
-		$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
-		if ( '' === $platform ) {
-			return;
-		}
-
-		$api = Resanyar_Bot_Api::for_platform( $platform );
-		if ( ! $api ) {
-			return;
-		}
-
-		$commands = array(
+	/**
+	 * Command definitions published to the messenger.
+	 *
+	 * @return array
+	 */
+	public static function commands() {
+		return array(
 			array(
 				'command'     => 'start',
 				'description' => __( 'شروع و منوی ربات', 'resanyar' ),
@@ -541,12 +579,107 @@ class Resanyar_Bot {
 				'description' => __( 'لغو عملیات جاری', 'resanyar' ),
 			),
 		);
+	}
 
-		$api->call(
-			'setMyCommands',
-			array( 'commands' => wp_json_encode( $commands, JSON_UNESCAPED_UNICODE ) ),
-			5
+	/**
+	 * Publish the command menu for the configured bot platform.
+	 *
+	 * @return array Bot API result.
+	 */
+	public static function sync_commands() {
+		$api = self::configured_api();
+		if ( ! $api ) {
+			return array(
+				'success' => false,
+				'error'   => __( 'ربات فعال نیست یا توکن پلتفرم ثبت نشده است.', 'resanyar' ),
+			);
+		}
+
+		return $api->set_commands( self::commands() );
+	}
+
+	/**
+	 * Bot API client for the currently configured, enabled bot.
+	 *
+	 * @return Resanyar_Bot_Api|null
+	 */
+	public static function configured_api() {
+		if ( empty( Resanyar_Settings::get_bot( 'enabled', 0 ) ) ) {
+			return null;
+		}
+
+		$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
+		if ( '' === $platform ) {
+			return null;
+		}
+
+		return Resanyar_Bot_Api::for_platform( $platform );
+	}
+
+	/**
+	 * Public webhook URL of the configured bot (including the secret).
+	 *
+	 * @return string Empty string when the platform/secret is missing.
+	 */
+	public static function configured_webhook_url() {
+		$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
+		$secret   = (string) Resanyar_Settings::get_bot( 'webhook_secret', '' );
+
+		if ( '' === $platform || strlen( $secret ) < 20 ) {
+			return '';
+		}
+
+		return self::webhook_url( $platform, true );
+	}
+
+	/**
+	 * Register the webhook URL and command menu with the messenger.
+	 *
+	 * @return array{ok:bool,error:string}
+	 */
+	public static function sync_webhook() {
+		$api = self::configured_api();
+		if ( ! $api ) {
+			return array(
+				'ok'    => false,
+				'error' => __( 'ربات فعال نیست یا توکن پلتفرم ثبت نشده است.', 'resanyar' ),
+			);
+		}
+
+		$url = self::configured_webhook_url();
+		if ( '' === $url ) {
+			return array(
+				'ok'    => false,
+				'error' => __( 'پلتفرم یا کد امنیتی وب‌هوک تنظیم نشده است.', 'resanyar' ),
+			);
+		}
+
+		$webhook = $api->set_webhook( $url );
+		if ( empty( $webhook['success'] ) ) {
+			return array(
+				'ok'    => false,
+				'error' => isset( $webhook['error'] ) ? (string) $webhook['error'] : __( 'ثبت وب‌هوک ناموفق بود.', 'resanyar' ),
+			);
+		}
+
+		// Commands are a nice-to-have; keep the webhook even when they fail.
+		$api->set_commands( self::commands() );
+
+		return array(
+			'ok'    => true,
+			'error' => '',
 		);
+	}
+
+	/**
+	 * Send the main button menu to a chat (used by the admin test button).
+	 *
+	 * @param Resanyar_Bot_Api $api     Bot API client.
+	 * @param int|string       $chat_id Target chat.
+	 * @return array Bot API result.
+	 */
+	public function send_main_menu( Resanyar_Bot_Api $api, $chat_id ) {
+		return $api->send_message( $chat_id, $this->help_text(), $this->main_keyboard() );
 	}
 
 	/**
