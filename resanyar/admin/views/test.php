@@ -84,6 +84,8 @@ $recent = Resanyar_Stats::recent( 1 );
 								<?php
 								if ( $sender->is_configured() ) {
 									esc_html_e( 'آماده', 'resanyar' );
+								} elseif ( 'webhook' === $key ) {
+									esc_html_e( 'آدرس یا کلید امضا وارد نشده', 'resanyar' );
 								} else {
 									esc_html_e( 'توکن یا شناسه وارد نشده', 'resanyar' );
 								}
@@ -106,20 +108,32 @@ $recent = Resanyar_Stats::recent( 1 );
 	<div class="rsn-grid rsn-grid--two">
 		<section class="rsn-card" data-connection-card>
 			<header class="rsn-card__head">
-				<h3><?php esc_html_e( 'تست اتصال ربات‌ها', 'resanyar' ); ?></h3>
+				<h3><?php esc_html_e( 'تست اتصال پلتفرم‌ها', 'resanyar' ); ?></h3>
 				<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--sm" data-connection-test="all">
 					<?php esc_html_e( 'تست همه', 'resanyar' ); ?>
 				</button>
 			</header>
-			<p class="rsn-help"><?php esc_html_e( 'با این تست، توکن ربات هر پلتفرم مستقیم از سرور خود پیام‌رسان بررسی می‌شود؛ بدون اینکه پیامی به کانال یا گروه ارسال شود. برای این کار توکن و دسترسی اینترنت سرور لازم است.', 'resanyar' ); ?></p>
+			<p class="rsn-help"><?php esc_html_e( 'با این تست، توکن ربات هر پلتفرم مستقیم از سرور خود پیام‌رسان بررسی می‌شود و برای وب‌هوک یک درخواست آزمایشی (ping) به آدرس ثبت‌شده فرستاده می‌شود؛ بدون اینکه پیامی به کانال یا گروه ارسال شود. برای این کار توکن و دسترسی اینترنت سرور لازم است.', 'resanyar' ); ?></p>
 
 			<div class="rsn-connection-list">
 				<?php foreach ( $senders as $key => $sender ) : ?>
+					<?php
+					if ( 'webhook' === $key ) {
+						$status = $sender->is_configured()
+							? __( 'آدرس و کلید امضا ثبت شده', 'resanyar' )
+							: __( 'آدرس یا کلید امضا وارد نشده', 'resanyar' );
+					} else {
+						$config = $sender->get_config();
+						$status = '' !== trim( (string) ( isset( $config['token'] ) ? $config['token'] : '' ) )
+							? __( 'توکن ثبت شده', 'resanyar' )
+							: __( 'توکن وارد نشده', 'resanyar' );
+					}
+					?>
 					<div class="rsn-connection-row">
 						<span class="rsn-connection-row__name">
 							<span class="rsn-logo rsn-logo--<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $sender->get_monogram() ); ?></span>
 							<strong><?php echo esc_html( $sender->get_name() ); ?></strong>
-							<small><?php echo '' !== trim( (string) $sender->get_config()['token'] ) ? esc_html__( 'توکن ثبت شده', 'resanyar' ) : esc_html__( 'توکن وارد نشده', 'resanyar' ); ?></small>
+							<small><?php echo esc_html( $status ); ?></small>
 						</span>
 						<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--sm" data-connection-test="<?php echo esc_attr( $key ); ?>">
 							<?php esc_html_e( 'تست اتصال', 'resanyar' ); ?>
@@ -127,19 +141,14 @@ $recent = Resanyar_Stats::recent( 1 );
 					</div>
 				<?php endforeach; ?>
 			</div>
-
-			<div class="rsn-test-results rsn-connection-results" data-connection-output></div>
 		</section>
 
 		<section class="rsn-card">
 			<header class="rsn-card__head">
-				<h3><?php esc_html_e( 'نکته‌های تست', 'resanyar' ); ?></h3>
+				<h3><?php esc_html_e( 'نتیجهٔ تست اتصال', 'resanyar' ); ?></h3>
 			</header>
-			<ul class="rsn-placeholder-guide">
-				<li><code><?php esc_html_e( 'اتصال ناموفق', 'resanyar' ); ?></code><span><?php esc_html_e( 'یعنی توکن ربات اشتباه است یا سرور سایت به پیام‌رسان دسترسی ندارد.', 'resanyar' ); ?></span></li>
-				<li><code><?php esc_html_e( 'توکن ناقص', 'resanyar' ); ?></code><span><?php esc_html_e( 'توکن را کامل و بدون فاصله از پنل ربات کپی کنید.', 'resanyar' ); ?></span></li>
-				<li><code><?php esc_html_e( 'ارسال آزمایشی', 'resanyar' ); ?></code><span><?php esc_html_e( 'برای بررسی قالب پیام و تصویر، بعد از انتخاب مطلب از بخش بالا استفاده کنید.', 'resanyar' ); ?></span></li>
-			</ul>
+			<p class="rsn-help" data-connection-placeholder><?php esc_html_e( 'هنوز تستی انجام نشده است. روی «تست اتصال» یکی از پلتفرم‌ها یا «تست همه» بزنید تا نتیجه همین‌جا نمایش داده شود.', 'resanyar' ); ?></p>
+			<div class="rsn-test-results rsn-connection-results" data-connection-output></div>
 		</section>
 	</div>
 
@@ -164,4 +173,16 @@ $recent = Resanyar_Stats::recent( 1 );
 			?>
 		</p>
 	<?php endif; ?>
+
+	<section class="rsn-card rsn-tips">
+		<header class="rsn-card__head">
+			<h3><?php esc_html_e( 'نکته‌های تست', 'resanyar' ); ?></h3>
+		</header>
+		<ul class="rsn-placeholder-guide">
+			<li><code><?php esc_html_e( 'اتصال ناموفق', 'resanyar' ); ?></code><span><?php esc_html_e( 'یعنی توکن ربات اشتباه است، آدرس وب‌هوک مقصد در دسترس نیست یا سرور سایت به پیام‌رسان دسترسی ندارد.', 'resanyar' ); ?></span></li>
+			<li><code><?php esc_html_e( 'توکن ناقص', 'resanyar' ); ?></code><span><?php esc_html_e( 'توکن را کامل و بدون فاصله از پنل ربات کپی کنید.', 'resanyar' ); ?></span></li>
+			<li><code><?php esc_html_e( 'وب‌هوک', 'resanyar' ); ?></code><span><?php esc_html_e( 'برای وب‌هوک، آدرس مقصد باید پاسخ موفق بدهد و کلید امضا با تنظیمات مقصد یکی باشد.', 'resanyar' ); ?></span></li>
+			<li><code><?php esc_html_e( 'ارسال آزمایشی', 'resanyar' ); ?></code><span><?php esc_html_e( 'برای بررسی قالب پیام و تصویر، از بخش «انتخاب مطلب» و «انتخاب پلتفرم‌ها» در بالای همین صفحه استفاده کنید.', 'resanyar' ); ?></span></li>
+		</ul>
+	</section>
 </div>

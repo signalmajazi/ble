@@ -36,6 +36,9 @@ $publish_type   = isset( $bot['publish_post_type'] ) ? sanitize_key( (string) $b
 $publish_status = isset( $bot['publish_status'] ) ? sanitize_key( (string) $bot['publish_status'] ) : 'draft';
 $comments_mode  = isset( $bot['comments_mode'] ) ? sanitize_key( (string) $bot['comments_mode'] ) : 'buttons';
 $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot['comments_status'] ) : 'pending';
+
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only UI state.
+$focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : '';
 ?>
 <div class="rsn-page">
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="rsn-form">
@@ -45,12 +48,66 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 		<div class="rsn-page__head">
 			<div>
 				<h2 class="rsn-page__title"><?php esc_html_e( 'ربات پیام‌رسان', 'resanyar' ); ?></h2>
-				<p class="rsn-page__lead"><?php esc_html_e( 'با یک ربات بله یا تلگرام می‌توانید از داخل پیام‌رسان مطلب منتشر کنید و دیدگاه‌های جدید را تأیید، رد یا پاسخ دهید.', 'resanyar' ); ?></p>
+				<p class="rsn-page__lead"><?php esc_html_e( 'با یک ربات بله یا تلگرام می‌توانید از داخل پیام‌رسان مطلب منتشر کنید و دیدگاه‌های جدید را تأیید، رد یا پاسخ دهید. هر دو قابلیت در همین یک ربات ادغام شده‌اند.', 'resanyar' ); ?></p>
 			</div>
 		</div>
 
+		<nav class="rsn-subnav" aria-label="<?php esc_attr_e( 'بخش‌های تنظیمات ربات', 'resanyar' ); ?>">
+			<a href="#rsn-bot-guide"><?php esc_html_e( 'راهنمای ربات', 'resanyar' ); ?></a>
+			<a href="#rsn-bot-connect"><?php esc_html_e( 'اتصال و دسترسی', 'resanyar' ); ?></a>
+			<a href="#rsn-bot-publish"><?php esc_html_e( 'تنظیمات انتشار پست', 'resanyar' ); ?></a>
+			<a href="#rsn-bot-comments"><?php esc_html_e( 'تنظیمات کامنت‌ها', 'resanyar' ); ?></a>
+		</nav>
+
+		<section class="rsn-card rsn-bot-guide<?php echo 'guide' === $focus ? ' is-focus' : ''; ?>" id="rsn-bot-guide">
+			<header class="rsn-card__head">
+				<h3><?php esc_html_e( 'راهنمای ربات؛ داخل ربات چه دکمه‌ای بزنم؟', 'resanyar' ); ?></h3>
+			</header>
+			<div class="rsn-guide-grid">
+				<div class="rsn-guide-box">
+					<h4><?php esc_html_e( 'این ربات چه کاری انجام می‌دهد؟', 'resanyar' ); ?></h4>
+					<ul>
+						<li><?php esc_html_e( 'انتشار پست: متن مطلب را در چت ربات بفرستید؛ خط اول عنوان می‌شود. دسته را انتخاب می‌کنید و مطلب را ثبت می‌کنید. تصویر هم می‌توانید اضافه کنید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'کامنت دیدن: دیدگاه‌های جدید با دکمه‌های تأیید، در انتظار، پاسخ، اسپم و حذف به همین ربات می‌آیند؛ به همان دکمه‌ها جواب می‌دهید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'هر دو قابلیت قبلاً دو ربات جدا بودند و حالا با همین یک ربات کار می‌کنند.', 'resanyar' ); ?></li>
+					</ul>
+				</div>
+				<div class="rsn-guide-box">
+					<h4><?php esc_html_e( 'دکمه‌های داخل ربات', 'resanyar' ); ?></h4>
+					<p><?php esc_html_e( 'در چت ربات /start یا /help را بفرستید تا منوی دکمه‌ای باز شود:', 'resanyar' ); ?></p>
+					<ul>
+						<li><code>📝 ساخت مطلب جدید</code> <?php esc_html_e( 'شروع ساخت مطلب (مثل دستور /new)', 'resanyar' ); ?></li>
+						<li><code>📖 راهنمای گام‌به‌گام</code> <?php esc_html_e( 'آموزش کامل مراحل', 'resanyar' ); ?></li>
+						<li><code>💬 مدیریت دیدگاه‌ها</code> <?php esc_html_e( 'توضیح دکمه‌های هر دیدگاه', 'resanyar' ); ?></li>
+						<li><code>⚙️ وضعیت قابلیت‌ها</code> <?php esc_html_e( 'اینکه انتشار پست و کامنت‌ها روشن‌اند یا نه', 'resanyar' ); ?></li>
+						<li><code>🆔 شناسهٔ من</code> <?php esc_html_e( 'نمایش شناسهٔ کاربر و گفت‌وگو برای فهرست مجاز', 'resanyar' ); ?></li>
+					</ul>
+					<p><?php esc_html_e( 'دستورها: /new ساخت مطلب، /cancel لغو، /id شناسه‌ها، /help همین راهنما.', 'resanyar' ); ?></p>
+				</div>
+				<div class="rsn-guide-box">
+					<h4><?php esc_html_e( 'برای فعال شدن چه کنم؟', 'resanyar' ); ?></h4>
+					<ol>
+						<li>
+							<?php
+							printf(
+								/* translators: %s: platforms page link. */
+								esc_html__( 'توکن ربات را در صفحهٔ «%s» ثبت کنید.', 'resanyar' ),
+								'<a href="' . esc_url( Resanyar_Admin::page_url( 'resanyar-platforms' ) ) . '">' . esc_html__( 'پلتفرم‌ها', 'resanyar' ) . '</a>'
+							);
+							?>
+						</li>
+						<li><?php esc_html_e( 'در بخش «اتصال ربات» همین صفحه، تیک «فعال‌کردن ربات» را بزنید، پلتفرم را انتخاب کنید و ذخیره کنید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'آدرس وب‌هوک را در پنل پیام‌رسان (setWebhook) ثبت کنید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'در بخش «دسترسی مجاز»، شناسهٔ کاربر یا گفت‌وگوی خود را وارد و ذخیره کنید. برای دیدن شناسه پس از افزودن، /id را به ربات بفرستید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'برای انتشار پست، در «تنظیمات انتشار پست» تیک «فعال‌کردن ساخت مطلب از چت» و برای کامنت‌ها در «تنظیمات کامنت‌ها» تیک «فعال‌کردن اطلاع‌رسانی دیدگاه‌ها» را بزنید و ذخیره کنید.', 'resanyar' ); ?></li>
+						<li><?php esc_html_e( 'در ربات /start را بفرستید و از دکمه‌های منو استفاده کنید.', 'resanyar' ); ?></li>
+					</ol>
+				</div>
+			</div>
+		</section>
+
 		<div class="rsn-grid rsn-grid--two">
-			<section class="rsn-card">
+			<section class="rsn-card" id="rsn-bot-connect">
 				<header class="rsn-card__head">
 					<h3><?php esc_html_e( 'اتصال ربات', 'resanyar' ); ?></h3>
 				</header>
@@ -113,7 +170,7 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 				</label>
 			</section>
 
-			<section class="rsn-card">
+			<section class="rsn-card" id="rsn-bot-access">
 				<header class="rsn-card__head">
 					<h3><?php esc_html_e( 'دسترسی مجاز', 'resanyar' ); ?></h3>
 				</header>
@@ -134,9 +191,9 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 		</div>
 
 		<div class="rsn-grid rsn-grid--two">
-			<section class="rsn-card">
+			<section class="rsn-card<?php echo 'publish' === $focus ? ' is-focus' : ''; ?>" id="rsn-bot-publish">
 				<header class="rsn-card__head">
-					<h3><?php esc_html_e( 'انتشار از پیام‌رسان', 'resanyar' ); ?></h3>
+					<h3><?php esc_html_e( 'تنظیمات انتشار پست', 'resanyar' ); ?></h3>
 				</header>
 
 				<label class="rsn-check rsn-check--row">
@@ -198,9 +255,9 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 				</div>
 			</section>
 
-			<section class="rsn-card">
+			<section class="rsn-card<?php echo 'comments' === $focus ? ' is-focus' : ''; ?>" id="rsn-bot-comments">
 				<header class="rsn-card__head">
-					<h3><?php esc_html_e( 'مدیریت دیدگاه‌ها', 'resanyar' ); ?></h3>
+					<h3><?php esc_html_e( 'تنظیمات کامنت‌ها', 'resanyar' ); ?></h3>
 				</header>
 
 				<label class="rsn-check rsn-check--row">

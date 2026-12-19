@@ -814,6 +814,10 @@
 			if (!connectionOutput) {
 				return;
 			}
+			var placeholder = $('[data-connection-placeholder]', page);
+			if (placeholder) {
+				placeholder.hidden = true;
+			}
 			connectionOutput.innerHTML = '';
 			rows.forEach(function (row) {
 				var div = document.createElement('div');

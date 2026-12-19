@@ -315,6 +315,21 @@ class Resanyar_Admin {
 	 * @return void
 	 */
 	protected function render_header( $current, array $pages ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only UI state.
+		$focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : '';
+
+		$shortcuts = array(
+			'publish'  => array(
+				'title' => __( 'تنظیمات انتشار پست', 'resanyar' ),
+				'hash'  => 'rsn-bot-publish',
+				'icon'  => '<path d="M4 12l15-7-4.5 14-3-5.5L4 12z"/>',
+			),
+			'comments' => array(
+				'title' => __( 'تنظیمات کامنت‌ها', 'resanyar' ),
+				'hash'  => 'rsn-bot-comments',
+				'icon'  => '<path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16h-7l-4.5 3.5V16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5z"/><path d="M8 9.5h8M8 12.5h5"/>',
+			),
+		);
 		?>
 		<header class="rsn-header">
 			<div class="rsn-header__brand">
@@ -328,13 +343,26 @@ class Resanyar_Admin {
 			</div>
 			<nav class="rsn-nav" aria-label="<?php esc_attr_e( 'منوی رسانیار', 'resanyar' ); ?>">
 				<?php foreach ( $pages as $slug => $page ) : ?>
+					<?php $is_active = $slug === $current && ! ( 'resanyar-bot' === $slug && isset( $shortcuts[ $focus ] ) ); ?>
 					<a
-						class="rsn-nav__item<?php echo $slug === $current ? ' is-active' : ''; ?>"
+						class="rsn-nav__item<?php echo $is_active ? ' is-active' : ''; ?>"
 						href="<?php echo esc_url( self::page_url( $slug ) ); ?>"
-						<?php echo $slug === $current ? 'aria-current="page"' : ''; ?>
+						<?php echo $is_active ? 'aria-current="page"' : ''; ?>
 					>
 						<span class="rsn-nav__icon" aria-hidden="true"><?php echo self::nav_icon( $slug ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></span>
 						<span><?php echo esc_html( $page['title'] ); ?></span>
+					</a>
+				<?php endforeach; ?>
+				<span class="rsn-nav__sep" aria-hidden="true"></span>
+				<?php foreach ( $shortcuts as $key => $shortcut ) : ?>
+					<?php $is_active = 'resanyar-bot' === $current && $focus === $key; ?>
+					<a
+						class="rsn-nav__item rsn-nav__item--shortcut<?php echo $is_active ? ' is-active' : ''; ?>"
+						href="<?php echo esc_url( self::page_url( 'resanyar-bot', array( 'focus' => $key ) ) . '#' . $shortcut['hash'] ); ?>"
+						<?php echo $is_active ? 'aria-current="page"' : ''; ?>
+					>
+						<span class="rsn-nav__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><?php echo $shortcut['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></svg></span>
+						<span><?php echo esc_html( $shortcut['title'] ); ?></span>
 					</a>
 				<?php endforeach; ?>
 			</nav>
@@ -411,6 +439,7 @@ class Resanyar_Admin {
 
 		$input = isset( $_POST['resanyar'] ) && is_array( $_POST['resanyar'] ) ? wp_unslash( $_POST['resanyar'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in Resanyar_Settings::sanitize_bot().
 		Resanyar_Settings::update_section( 'bot', Resanyar_Settings::sanitize_bot( $input ) );
+		Resanyar_Bot::register_commands();
 
 		$this->redirect( 'resanyar-bot', 'saved' );
 	}

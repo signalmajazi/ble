@@ -394,7 +394,7 @@ class Resanyar_Bot {
 
 		if ( '' !== $text ) {
 			if ( ! $this->publish->is_enabled() ) {
-				$api->send_message( $chat_id, esc_html__( 'قابلیت انتشار از پیام‌رسان در تنظیمات خاموش است. برای مدیریت دیدگاه‌ها از دکمه‌های پیام‌ها استفاده کنید.', 'resanyar' ) );
+				$api->send_message( $chat_id, esc_html__( 'قابلیت انتشار از پیام‌رسان در تنظیمات خاموش است. برای دیدن راهنما و وضعیت قابلیت‌ها /help را بفرستید.', 'resanyar' ) );
 				return;
 			}
 			$this->publish->start( $api, $platform, $chat_id, $user_id, $text );
@@ -427,6 +427,11 @@ class Resanyar_Bot {
 
 		if ( ! $this->is_allowed( $platform, $user_id, $chat_id ) ) {
 			$api->answer_callback( $query_id, __( 'دسترسی ندارید.', 'resanyar' ) );
+			return;
+		}
+
+		if ( 0 === strpos( $data, 'rsnhelp:' ) ) {
+			$this->handle_help_callback( $api, $platform, $chat_id, $user_id, $message_id, $data, $query_id );
 			return;
 		}
 
@@ -468,7 +473,7 @@ class Resanyar_Bot {
 			case 'start':
 			case 'help':
 				$this->clear_state( $platform, $chat_id, $user_id );
-				$api->send_message( $chat_id, $this->help_text() );
+				$api->send_message( $chat_id, $this->help_text(), $this->main_keyboard() );
 				break;
 
 			case 'cancel':
@@ -486,20 +491,217 @@ class Resanyar_Bot {
 				break;
 
 			case 'id':
-				$api->send_message(
-					$chat_id,
-					sprintf(
-						/* translators: 1: user ID, 2: chat ID. */
-						__( 'شناسهٔ کاربر: <code>%1$d</code>' . "\n" . 'شناسهٔ گفت‌وگو: <code>%2$d</code>', 'resanyar' ),
-						$user_id,
-						$chat_id
-					)
-				);
+				$api->send_message( $chat_id, $this->id_text( $user_id, $chat_id ) );
 				break;
 
 			default:
 				$api->send_message( $chat_id, esc_html__( 'دستور شناخته نشد. برای دیدن راهنما /help را بفرستید.', 'resanyar' ) );
 		}
+	}
+
+	/**
+	 * Publish the bot command list to the platform so it appears in the chat menu.
+	 *
+	 * @return void
+	 */
+	public static function register_commands() {
+		if ( empty( Resanyar_Settings::get_bot( 'enabled', 0 ) ) ) {
+			return;
+		}
+
+		$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
+		if ( '' === $platform ) {
+			return;
+		}
+
+		$api = Resanyar_Bot_Api::for_platform( $platform );
+		if ( ! $api ) {
+			return;
+		}
+
+		$commands = array(
+			array(
+				'command'     => 'start',
+				'description' => __( 'شروع و منوی ربات', 'resanyar' ),
+			),
+			array(
+				'command'     => 'new',
+				'description' => __( 'ساخت مطلب جدید', 'resanyar' ),
+			),
+			array(
+				'command'     => 'help',
+				'description' => __( 'راهنمای ربات', 'resanyar' ),
+			),
+			array(
+				'command'     => 'id',
+				'description' => __( 'شناسهٔ من', 'resanyar' ),
+			),
+			array(
+				'command'     => 'cancel',
+				'description' => __( 'لغو عملیات جاری', 'resanyar' ),
+			),
+		);
+
+		$api->call(
+			'setMyCommands',
+			array( 'commands' => wp_json_encode( $commands, JSON_UNESCAPED_UNICODE ) ),
+			5
+		);
+	}
+
+	/**
+	 * Handle a callback query from the bot menu.
+	 *
+	 * @param Resanyar_Bot_Api $api        Bot API client.
+	 * @param string           $platform   Platform key.
+	 * @param int              $chat_id    Chat ID.
+	 * @param int              $user_id    User ID.
+	 * @param int              $message_id Message ID.
+	 * @param string           $data       Callback data.
+	 * @param string           $query_id   Callback query ID.
+	 * @return void
+	 */
+	protected function handle_help_callback( $api, $platform, $chat_id, $user_id, $message_id, $data, $query_id ) {
+		$action = substr( (string) $data, strlen( 'rsnhelp:' ) );
+
+		if ( 'new' === $action ) {
+			if ( ! $this->publish->is_enabled() ) {
+				$api->answer_callback( $query_id, __( 'انتشار از پیام‌رسان خاموش است.', 'resanyar' ) );
+				return;
+			}
+			$this->clear_state( $platform, $chat_id, $user_id );
+			$api->answer_callback( $query_id, __( 'متن مطلب را بفرستید.', 'resanyar' ) );
+			$api->send_message( $chat_id, esc_html__( 'متن مطلب جدید را بفرستید. خط اول به‌عنوان عنوان استفاده می‌شود.', 'resanyar' ) );
+			return;
+		}
+
+		if ( 'id' === $action ) {
+			$api->answer_callback( $query_id );
+			$api->edit_message( $chat_id, $message_id, $this->id_text( $user_id, $chat_id ), $this->back_keyboard() );
+			return;
+		}
+
+		$screens = array(
+			'guide'    => $this->guide_text(),
+			'comments' => $this->comments_text(),
+			'status'   => $this->status_text(),
+		);
+
+		$api->answer_callback( $query_id );
+
+		if ( isset( $screens[ $action ] ) ) {
+			$api->edit_message( $chat_id, $message_id, $screens[ $action ], $this->back_keyboard() );
+			return;
+		}
+
+		$api->edit_message( $chat_id, $message_id, $this->help_text(), $this->main_keyboard() );
+	}
+
+	/**
+	 * Whether the publish feature is usable.
+	 *
+	 * @return bool
+	 */
+	protected function publish_ready() {
+		return $this->publish->is_enabled();
+	}
+
+	/**
+	 * Whether the comments feature is usable.
+	 *
+	 * @return bool
+	 */
+	protected function comments_ready() {
+		return $this->comments->is_enabled();
+	}
+
+	/**
+	 * Configured bot platform label.
+	 *
+	 * @return string
+	 */
+	protected function platform_label() {
+		$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
+		$names    = array(
+			'bale'     => __( 'بله', 'resanyar' ),
+			'telegram' => __( 'تلگرام', 'resanyar' ),
+		);
+
+		return isset( $names[ $platform ] ) ? $names[ $platform ] : '';
+	}
+
+	/**
+	 * User and chat ID text.
+	 *
+	 * @param int $user_id User ID.
+	 * @param int $chat_id Chat ID.
+	 * @return string
+	 */
+	protected function id_text( $user_id, $chat_id ) {
+		return sprintf(
+			/* translators: 1: user ID, 2: chat ID. */
+			__( 'شناسهٔ کاربر: <code>%1$d</code>' . "\n" . 'شناسهٔ گفت‌وگو: <code>%2$d</code>', 'resanyar' ),
+			$user_id,
+			$chat_id
+		);
+	}
+
+	/**
+	 * Inline keyboard shown with the main help message.
+	 *
+	 * @return array
+	 */
+	protected function main_keyboard() {
+		$rows = array();
+
+		if ( $this->publish_ready() ) {
+			$rows[] = array(
+				array(
+					'text'          => __( '📝 ساخت مطلب جدید', 'resanyar' ),
+					'callback_data' => 'rsnhelp:new',
+				),
+			);
+		}
+
+		$rows[] = array(
+			array(
+				'text'          => __( '📖 راهنمای گام‌به‌گام', 'resanyar' ),
+				'callback_data' => 'rsnhelp:guide',
+			),
+			array(
+				'text'          => __( '💬 مدیریت دیدگاه‌ها', 'resanyar' ),
+				'callback_data' => 'rsnhelp:comments',
+			),
+		);
+
+		$rows[] = array(
+			array(
+				'text'          => __( '⚙️ وضعیت قابلیت‌ها', 'resanyar' ),
+				'callback_data' => 'rsnhelp:status',
+			),
+			array(
+				'text'          => __( '🆔 شناسهٔ من', 'resanyar' ),
+				'callback_data' => 'rsnhelp:id',
+			),
+		);
+
+		return $rows;
+	}
+
+	/**
+	 * Inline keyboard used to return to the main menu.
+	 *
+	 * @return array
+	 */
+	protected function back_keyboard() {
+		return array(
+			array(
+				array(
+					'text'          => __( '🔙 بازگشت به منو', 'resanyar' ),
+					'callback_data' => 'rsnhelp:menu',
+				),
+			),
+		);
 	}
 
 	/**
@@ -510,17 +712,161 @@ class Resanyar_Bot {
 	protected function help_text() {
 		$lines = array(
 			'<b>' . esc_html__( 'ربات رسانیار', 'resanyar' ) . '</b>',
+			esc_html__( 'این ربات هم برای ساخت مطلب از چت است و هم برای مدیریت دیدگاه‌ها؛ هر دو در همین ربات انجام می‌شود.', 'resanyar' ),
 			'',
-			esc_html__( '• ارسال متن مطلب: ساخت مطلب جدید (خط اول عنوان می‌شود).', 'resanyar' ),
-			esc_html__( '• /new: شروع ساخت مطلب جدید', 'resanyar' ),
-			esc_html__( '• /cancel: لغو عملیات جاری', 'resanyar' ),
-			esc_html__( '• /id: نمایش شناسهٔ کاربر و گفت‌وگو', 'resanyar' ),
+			'<b>' . esc_html__( 'ساخت مطلب از چت', 'resanyar' ) . '</b>',
 		);
 
-		if ( Resanyar_Settings::get_bot( 'comments_enabled', 0 ) ) {
-			$lines[] = '';
-			$lines[] = esc_html__( 'دیدگاه‌های جدید با دکمه‌های تأیید، رد، حذف، اسپم و پاسخ به همین گفت‌وگو فرستاده می‌شوند.', 'resanyar' );
+		if ( $this->publish_ready() ) {
+			$lines[] = esc_html__( 'متن مطلب را بفرستید (خط اول عنوان می‌شود) یا دکمهٔ «ساخت مطلب جدید» را بزنید. سپس دسته را انتخاب کنید، در پیش‌نمایش می‌توانید تصویر اضافه کنید و در پایان «ثبت مطلب» را بزنید.', 'resanyar' );
+		} else {
+			$lines[] = esc_html__( 'در حال حاضر خاموش است. مدیر سایت باید در تنظیمات ربات، بخش «تنظیمات انتشار پست»، گزینهٔ «فعال‌کردن ساخت مطلب از چت» را روشن کند.', 'resanyar' );
 		}
+
+		$lines[] = '';
+		$lines[] = '<b>' . esc_html__( 'مدیریت دیدگاه‌ها', 'resanyar' ) . '</b>';
+
+		if ( $this->comments_ready() ) {
+			$lines[] = esc_html__( 'دیدگاه‌های جدید خودکار به همین گفت‌وگو می‌آیند. زیر هر دیدگاه دکمه‌های تأیید، در انتظار، پاسخ، اسپم و حذف را می‌بینید و با همان‌ها تصمیم می‌گیرید.', 'resanyar' );
+		} else {
+			$lines[] = esc_html__( 'در حال حاضر خاموش است. مدیر سایت باید در تنظیمات ربات، بخش «تنظیمات کامنت‌ها»، گزینهٔ «فعال‌کردن اطلاع‌رسانی دیدگاه‌ها» را روشن کند.', 'resanyar' );
+		}
+
+		$lines[] = '';
+		$lines[] = '<b>' . esc_html__( 'دستورها', 'resanyar' ) . '</b>';
+		$lines[] = esc_html__( '/new ساخت مطلب جدید', 'resanyar' );
+		$lines[] = esc_html__( '/cancel لغو عملیات جاری', 'resanyar' );
+		$lines[] = esc_html__( '/id نمایش شناسهٔ کاربر و گفت‌وگو', 'resanyar' );
+		$lines[] = esc_html__( '/help نمایش همین منو', 'resanyar' );
+
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Step-by-step guide text.
+	 *
+	 * @return string
+	 */
+	protected function guide_text() {
+		$lines = array(
+			'<b>' . esc_html__( 'راهنمای گام‌به‌گام', 'resanyar' ) . '</b>',
+			'',
+			'<b>' . esc_html__( 'ساخت مطلب', 'resanyar' ) . '</b>',
+			esc_html__( '۱. متن مطلب را بفرستید؛ خط اول عنوان و خط‌های بعد متن مطلب است.', 'resanyar' ),
+			esc_html__( '۲. دستهٔ مطلب را از دکمه‌های زیر پیام انتخاب کنید.', 'resanyar' ),
+			esc_html__( '۳. در پیش‌نمایش، متن و دسته را بررسی کنید:', 'resanyar' ),
+			esc_html__( '• «ثبت مطلب»: مطلب ساخته می‌شود.', 'resanyar' ),
+			esc_html__( '• «افزودن تصویر»: عکس را بفرستید و دوباره تأیید کنید.', 'resanyar' ),
+			esc_html__( '• «تغییر دسته»: به مرحلهٔ انتخاب دسته برمی‌گردید.', 'resanyar' ),
+			esc_html__( '• «انصراف»: ساخت مطلب لغو می‌شود.', 'resanyar' ),
+			'',
+			'<b>' . esc_html__( 'مدیریت دیدگاه‌ها', 'resanyar' ) . '</b>',
+			esc_html__( 'دیدگاه جدید به‌صورت پیام با دکمه‌ها می‌آید:', 'resanyar' ),
+			esc_html__( '• «تأیید»: دیدگاه منتشر می‌شود.', 'resanyar' ),
+			esc_html__( '• «در انتظار»: دیدگاه برای بررسی نگه داشته می‌شود.', 'resanyar' ),
+			esc_html__( '• «پاسخ»: متن پاسخ را بفرستید تا زیر همان دیدگاه ثبت شود.', 'resanyar' ),
+			esc_html__( '• «اسپم» و «حذف»: دیدگاه را به اسپم یا زباله‌دان می‌برد.', 'resanyar' ),
+			'',
+			esc_html__( 'برای لغو هر مرحله /cancel و برای دیدن شناسه‌ها /id را بفرستید.', 'resanyar' ),
+		);
+
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Comments feature guide text.
+	 *
+	 * @return string
+	 */
+	protected function comments_text() {
+		$lines = array(
+			'<b>' . esc_html__( 'مدیریت دیدگاه‌ها', 'resanyar' ) . '</b>',
+			'',
+		);
+
+		if ( ! $this->comments_ready() ) {
+			$lines[] = esc_html__( 'این قابلیت الان خاموش است. مدیر سایت باید در تنظیمات ربات، بخش «تنظیمات کامنت‌ها»، تیک «فعال‌کردن اطلاع‌رسانی دیدگاه‌ها» را بزند و ذخیره کند.', 'resanyar' );
+			return implode( "\n", $lines );
+		}
+
+		$mode = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_mode', 'buttons' ) );
+
+		if ( 'notify' === $mode ) {
+			$lines[] = esc_html__( 'در حال حاضر حالت «فقط اطلاع‌رسانی» فعال است؛ دیدگاه‌های جدید به این چت فرستاده می‌شوند ولی دکمه‌ای برای تأیید یا پاسخ ندارند. برای دکمه‌دار شدن، در تنظیمات ربات حالت کار را «همراه دکمه‌ها» انتخاب کنید.', 'resanyar' );
+			return implode( "\n", $lines );
+		}
+
+		$lines[] = esc_html__( 'دیدگاه‌های جدید خودکار به گفت‌وگوهای مجاز فرستاده می‌شوند و زیر هر کدام این دکمه‌ها را می‌بینید:', 'resanyar' );
+		$lines[] = esc_html__( '• تأیید: انتشار دیدگاه', 'resanyar' );
+		$lines[] = esc_html__( '• در انتظار: برگرداندن به حالت بررسی', 'resanyar' );
+		$lines[] = esc_html__( '• پاسخ: ثبت پاسخ شما زیر همان دیدگاه', 'resanyar' );
+		$lines[] = esc_html__( '• اسپم: علامت‌زدن به‌عنوان هرزنامه', 'resanyar' );
+		$lines[] = esc_html__( '• حذف: انتقال به زباله‌دان', 'resanyar' );
+		$lines[] = '';
+		$lines[] = esc_html__( 'اگر پیام دیدگاه‌ها نمی‌آید، بررسی کنید ربات در گفت‌وگوی مجاز عضو یا ادمین باشد و شناسهٔ گفت‌وگو در بخش «دسترسی مجاز» ثبت شده باشد.', 'resanyar' );
+
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Current feature status text.
+	 *
+	 * @return string
+	 */
+	protected function status_text() {
+		$bot      = Resanyar_Settings::bot();
+		$enabled  = ! empty( $bot['enabled'] );
+		$platform = $this->platform_label();
+		$users    = Resanyar_Settings::sanitize_id_list( isset( $bot['allowed_users'] ) ? $bot['allowed_users'] : '' );
+		$chats    = Resanyar_Settings::sanitize_id_list( isset( $bot['allowed_chats'] ) ? $bot['allowed_chats'] : '' );
+		$mode     = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_mode', 'buttons' ) );
+		$on       = __( 'روشن', 'resanyar' );
+		$off      = __( 'خاموش', 'resanyar' );
+
+		$lines = array(
+			'<b>' . esc_html__( 'وضعیت قابلیت‌ها', 'resanyar' ) . '</b>',
+			'',
+			sprintf(
+				/* translators: %s: on/off label. */
+				__( 'ربات: %s', 'resanyar' ),
+				$enabled ? $on : $off
+			),
+		);
+
+		if ( '' !== $platform ) {
+			$lines[] = sprintf(
+				/* translators: %s: platform name. */
+				__( 'پلتفرم: %s', 'resanyar' ),
+				$platform
+			);
+		}
+
+		$lines[] = sprintf(
+			/* translators: %s: on/off label. */
+			__( 'انتشار پست از چت: %s', 'resanyar' ),
+			$this->publish_ready() ? $on : $off
+		);
+		$lines[] = sprintf(
+			/* translators: %s: on/off label. */
+			__( 'مدیریت دیدگاه‌ها: %s', 'resanyar' ),
+			$this->comments_ready() ? $on : $off
+		);
+
+		if ( $this->comments_ready() ) {
+			$lines[] = sprintf(
+				/* translators: %s: comments mode label. */
+				__( 'حالت دیدگاه‌ها: %s', 'resanyar' ),
+				'notify' === $mode ? __( 'فقط اطلاع‌رسانی', 'resanyar' ) : __( 'همراه دکمه‌ها', 'resanyar' )
+			);
+		}
+
+		$lines[] = '';
+		$lines[] = sprintf(
+			/* translators: 1: users count, 2: chats count. */
+			__( 'فهرست مجاز: %1$d کاربر، %2$d گفت‌وگو', 'resanyar' ),
+			count( $users ),
+			count( $chats )
+		);
 
 		return implode( "\n", $lines );
 	}
