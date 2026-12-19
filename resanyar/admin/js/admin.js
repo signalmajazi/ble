@@ -78,7 +78,8 @@
 			return;
 		}
 
-		var postId = data.postId || 0;
+		var boxPostId = parseInt(box.getAttribute('data-post-id'), 10);
+		var postId = boxPostId > 0 ? boxPostId : (parseInt(data.postId, 10) || 0);
 		var allBtn = $('.rsn-send-all', box);
 		var resultBox = $('.rsn-metabox__result', box);
 

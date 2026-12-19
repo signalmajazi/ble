@@ -591,11 +591,164 @@ abstract class Resanyar_Sender_Base {
 			return null;
 		}
 
-		return array(
+		// Trust the real file contents rather than the response header so the
+		// uploaded filename extension always matches the image bytes.
+		$detected = '';
+		if ( function_exists( 'wp_get_image_mime' ) ) {
+			$detected = (string) wp_get_image_mime( $path );
+		}
+		if ( '' === $detected && function_exists( 'getimagesize' ) ) {
+			$info = @getimagesize( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( is_array( $info ) && ! empty( $info['mime'] ) ) {
+				$detected = (string) $info['mime'];
+			}
+		}
+		$detected = strtolower( trim( $detected ) );
+		if ( 'image/jpg' === $detected ) {
+			$detected = 'image/jpeg';
+		}
+		if ( isset( $types[ $detected ] ) ) {
+			$mime = $detected;
+			$ext  = $types[ $detected ];
+		} elseif ( '' !== $detected && 0 !== strpos( $detected, 'image/' ) ) {
+			// The URL did not actually return an image.
+			@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			return null;
+		}
+
+		$file = array(
 			'path' => $path,
 			'name' => 'image.' . $ext,
-			'mime' => 'image/jpg' === $mime ? 'image/jpeg' : $mime,
+			'mime' => $mime,
 		);
+
+		if ( 'image/webp' === $mime ) {
+			$converted = $this->convert_to_jpeg( $file );
+			if ( $converted ) {
+				return $converted;
+			}
+		}
+
+		return $file;
+	}
+
+	/**
+	 * Convert a downloaded image (notably WebP) to JPEG.
+	 *
+	 * Eitaa rejects captioned WebP files because they are treated as stickers,
+	 * so images are converted before upload whenever possible.
+	 *
+	 * @param array $file File data: path, name, mime.
+	 * @return array|null Converted file data or null when conversion is not possible.
+	 */
+	protected function convert_to_jpeg( array $file ) {
+		$path = isset( $file['path'] ) ? (string) $file['path'] : '';
+		if ( '' === $path || ! is_readable( $path ) ) {
+			return null;
+		}
+
+		if ( ! function_exists( 'wp_get_image_editor' ) && file_exists( ABSPATH . 'wp-admin/includes/image.php' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+		}
+
+		if ( function_exists( 'wp_get_image_editor' ) ) {
+			$editor = wp_get_image_editor( $path );
+			if ( ! is_wp_error( $editor ) ) {
+				if ( method_exists( $editor, 'set_output_format' ) ) {
+					$editor->set_output_format( 'image/jpeg' );
+				}
+				if ( method_exists( $editor, 'set_quality' ) ) {
+					$editor->set_quality( 90 );
+				}
+				$new_path = $this->jpeg_path( $path );
+				$saved    = $editor->save( $new_path, 'image/jpeg' );
+				if ( ! is_wp_error( $saved ) && ! empty( $saved['path'] ) && file_exists( $saved['path'] ) ) {
+					if ( $saved['path'] !== $path ) {
+						@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+					}
+					return array(
+						'path' => $saved['path'],
+						'name' => 'image.jpg',
+						'mime' => 'image/jpeg',
+					);
+				}
+			}
+		}
+
+		if ( function_exists( 'imagecreatefromwebp' ) && function_exists( 'imagejpeg' ) && function_exists( 'imagecreatetruecolor' ) ) {
+			$image = @imagecreatefromwebp( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( $image ) {
+				$width  = imagesx( $image );
+				$height = imagesy( $image );
+				$canvas = imagecreatetruecolor( $width, $height );
+				if ( $canvas ) {
+					$white = imagecolorallocate( $canvas, 255, 255, 255 );
+					imagefill( $canvas, 0, 0, $white );
+					imagecopy( $canvas, $image, 0, 0, 0, 0, $width, $height );
+					$new_path = $this->jpeg_path( $path );
+					$ok       = imagejpeg( $canvas, $new_path, 90 );
+					imagedestroy( $canvas );
+					imagedestroy( $image );
+					if ( $ok && file_exists( $new_path ) ) {
+						@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+						return array(
+							'path' => $new_path,
+							'name' => 'image.jpg',
+							'mime' => 'image/jpeg',
+						);
+					}
+				} else {
+					imagedestroy( $image );
+				}
+			}
+		}
+
+		if ( class_exists( 'Imagick' ) ) {
+			try {
+				$imagick = new Imagick( $path );
+				$imagick->setImageBackgroundColor( 'white' );
+				$imagick = $imagick->mergeImageLayers( Imagick::LAYERMETHOD_FLATTEN );
+				$imagick->setImageFormat( 'jpeg' );
+				$imagick->setImageCompressionQuality( 90 );
+				$new_path = $this->jpeg_path( $path );
+				if ( $imagick->writeImage( $new_path ) && file_exists( $new_path ) ) {
+					$imagick->clear();
+					$imagick->destroy();
+					@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+					return array(
+						'path' => $new_path,
+						'name' => 'image.jpg',
+						'mime' => 'image/jpeg',
+					);
+				}
+				$imagick->clear();
+				$imagick->destroy();
+			} catch ( \Throwable $exception ) {
+				// Conversion failed; caller falls back to the original file.
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Build a unique temporary JPEG path based on an existing path.
+	 *
+	 * @param string $path Original temporary path.
+	 * @return string
+	 */
+	protected function jpeg_path( $path ) {
+		$base = preg_replace( '/\.(webp|jpe?g|png|gif)$/i', '', (string) $path );
+		if ( '' === $base || null === $base ) {
+			$base = (string) $path;
+		}
+		$candidate = $base . '.jpg';
+		$index     = 1;
+		while ( file_exists( $candidate ) ) {
+			$candidate = $base . '-' . $index . '.jpg';
+			$index++;
+		}
+		return $candidate;
 	}
 
 	/**

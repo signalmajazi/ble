@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $published = isset( $post ) && $post instanceof WP_Post && 'publish' === $post->post_status;
 ?>
-<div class="rsn-metabox">
+<div class="rsn-metabox" data-post-id="<?php echo esc_attr( isset( $post ) && $post instanceof WP_Post ? $post->ID : 0 ); ?>">
 	<p class="rsn-metabox__hint">
 		<?php esc_html_e( 'پلتفرم‌هایی که هنگام انتشار این مطلب پیام دریافت کنند:', 'resanyar' ); ?>
 	</p>

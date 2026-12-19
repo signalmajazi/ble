@@ -127,6 +127,96 @@ class Resanyar_Sender_Rubika extends Resanyar_Sender_Base {
 	}
 
 	/**
+	 * Test the bot connection.
+	 *
+	 * Rubika Bot API v3 only accepts POST requests for getMe (unlike the
+	 * Telegram-like GET used by the base class), so the call is sent as JSON.
+	 *
+	 * @return array{success:bool,message?:string,error?:string}
+	 */
+	public function test_connection() {
+		$config = $this->get_config();
+		$token  = trim( (string) $config['token'] );
+
+		if ( '' === $token ) {
+			return array(
+				'success' => false,
+				'error'   => __( 'توکن ربات وارد نشده است.', 'resanyar' ),
+			);
+		}
+
+		$base = $this->connection_base( $config );
+		$args = $this->http_args( $config, 15 );
+		// Match the dispatch behavior so the upload/bot host certificate never
+		// blocks the connection test.
+		$args['sslverify'] = false;
+
+		$response = Resanyar_Http::post_json( $base . 'getMe', (object) array(), $args );
+		$data     = isset( $response['data'] ) && is_array( $response['data'] ) ? $response['data'] : array();
+
+		$status = isset( $data['status'] ) && is_scalar( $data['status'] ) ? strtoupper( trim( (string) $data['status'] ) ) : '';
+		$is_ok  = ( 'OK' === $status ) || ! empty( $data['ok'] );
+
+		if ( ! $is_ok || ! empty( $response['error'] ) ) {
+			$error = '';
+			if ( ! empty( $response['error'] ) ) {
+				$error = (string) $response['error'];
+			} elseif ( 'OK' !== $status && '' !== $status ) {
+				$error = Resanyar_Http::extract_error( $data );
+				if ( '' === $error ) {
+					$error = $status;
+				}
+			}
+			if ( '' === $error ) {
+				$error = Resanyar_Http::extract_error( $data );
+			}
+			return array(
+				'success' => false,
+				'error'   => '' !== $error ? $error : __( 'اتصال به ربات برقرار نشد.', 'resanyar' ),
+			);
+		}
+
+		$name       = '';
+		$candidates = array(
+			array( 'bot', 'bot_title' ),
+			array( 'bot', 'username' ),
+			array( 'data', 'bot', 'bot_title' ),
+			array( 'data', 'bot', 'username' ),
+			array( 'result', 'bot_title' ),
+			array( 'result', 'username' ),
+			array( 'data', 'bot_title' ),
+			array( 'data', 'username' ),
+			array( 'bot_title' ),
+			array( 'username' ),
+		);
+		foreach ( $candidates as $path ) {
+			$value = $data;
+			foreach ( $path as $key ) {
+				if ( ! is_array( $value ) || ! isset( $value[ $key ] ) ) {
+					$value = null;
+					break;
+				}
+				$value = $value[ $key ];
+			}
+			if ( is_string( $value ) && '' !== trim( $value ) ) {
+				$name = trim( $value );
+				break;
+			}
+		}
+
+		return array(
+			'success' => true,
+			'message' => '' !== $name
+				? sprintf(
+					/* translators: %s: bot name or username. */
+					__( 'اتصال برقرار است — ربات: %s', 'resanyar' ),
+					$name
+				)
+				: __( 'اتصال برقرار است.', 'resanyar' ),
+		);
+	}
+
+	/**
 	 * Upload an image and return its file_id.
 	 *
 	 * @param string $base API base URL with token.

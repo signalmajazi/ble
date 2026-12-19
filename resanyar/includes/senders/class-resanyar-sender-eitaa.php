@@ -71,6 +71,18 @@ class Resanyar_Sender_Eitaa extends Resanyar_Sender_Base {
 		if ( ! empty( $data['image_url'] ) ) {
 			$file = $this->download_image( $data['image_url'] );
 
+			if ( $file && ( 'image/webp' === strtolower( (string) $file['mime'] ) || preg_match( '/\.webp$/i', (string) $file['name'] ) ) ) {
+				// A WebP upload with a caption is rejected as a sticker by Eitaa.
+				$converted = $this->convert_to_jpeg( $file );
+				if ( $converted ) {
+					$file = $converted;
+				} else {
+					$this->remove_file( $file );
+					$file = null;
+					Resanyar_Logger::warning( __( 'تبدیل تصویر WebP به JPEG ممکن نشد؛ پیام به‌صورت متنی ارسال می‌شود.', 'resanyar' ), $this->platform );
+				}
+			}
+
 			if ( $file ) {
 				$response = Resanyar_Http::post_multipart(
 					$base . 'sendFile',
@@ -84,10 +96,22 @@ class Resanyar_Sender_Eitaa extends Resanyar_Sender_Base {
 
 				$this->remove_file( $file );
 
-				return $this->check_response( $response );
-			}
+				$result = $this->check_response( $response );
+				if ( ! empty( $result['success'] ) ) {
+					return $result;
+				}
 
-			Resanyar_Logger::warning( __( 'تصویر شاخص دانلود نشد؛ پیام به‌صورت متنی ارسال می‌شود.', 'resanyar' ), $this->platform );
+				Resanyar_Logger::warning(
+					sprintf(
+						/* translators: %s: error message from Eitaa. */
+						__( 'ارسال تصویر در ایتا انجام نشد (%s)؛ پیام به‌صورت متنی ارسال می‌شود.', 'resanyar' ),
+						isset( $result['error'] ) ? $result['error'] : ''
+					),
+					$this->platform
+				);
+			} else {
+				Resanyar_Logger::warning( __( 'تصویر شاخص دانلود نشد؛ پیام به‌صورت متنی ارسال می‌شود.', 'resanyar' ), $this->platform );
+			}
 		}
 
 		$response = Resanyar_Http::post_fields(

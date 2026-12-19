@@ -73,7 +73,7 @@ class Resanyar_Http {
 	 * @param array  $args    Extra arguments.
 	 * @return array
 	 */
-	public static function post_json( $url, array $payload, array $args = array() ) {
+	public static function post_json( $url, $payload, array $args = array() ) {
 		$args['headers'] = array_merge(
 			isset( $args['headers'] ) ? (array) $args['headers'] : array(),
 			array( 'Content-Type' => 'application/json; charset=utf-8' )
