@@ -178,6 +178,52 @@ $field_labels = array(
 				<section class="rsn-card">
 					<header class="rsn-card__head">
 						<h3>
+							<?php esc_html_e( 'برچسب‌های پیام', 'resanyar' ); ?>
+							<span class="rsn-type-badge" data-label-type-label><?php echo esc_html( Resanyar_Template::site_type_label( $current_type ) ); ?></span>
+						</h3>
+					</header>
+					<p class="rsn-help"><?php esc_html_e( 'برچسب هر بخش پیام را می‌توانید دلخواه تغییر دهید؛ مثلاً برای خبر «ادامه مطلب» و برای فیلم «دیدن فیلم». فهرست پیشنهادها هنگام تایپ باز می‌شود و اگر برچسبی را خالی بگذارید، فقط مقدار آن بخش بدون برچسب نمایش داده می‌شود. هر نوع سایت برچسب‌های جداگانهٔ خود را دارد.', 'resanyar' ); ?></p>
+
+					<?php foreach ( $site_types as $type => $info ) : ?>
+						<?php $type_labels = Resanyar_Settings::label_settings( $type ); ?>
+						<div class="rsn-label-grid" data-label-group="<?php echo esc_attr( $type ); ?>"<?php echo $type === $current_type ? '' : ' hidden'; ?>>
+							<?php foreach ( Resanyar_Template::label_items() as $label_key => $label_title ) : ?>
+								<?php
+								$label_value = isset( $type_labels[ $label_key ] ) ? (string) $type_labels[ $label_key ] : '';
+								$suggestions = Resanyar_Template::label_suggestions();
+								$suggestion_list = isset( $suggestions[ $label_key ] ) ? implode( '، ', $suggestions[ $label_key ] ) : '';
+								$placeholder     = isset( $suggestions[ $label_key ][0] ) ? $suggestions[ $label_key ][0] : '';
+								?>
+								<div class="rsn-field">
+									<label for="rsn-label-<?php echo esc_attr( $type . '-' . $label_key ); ?>"><?php echo esc_html( $label_title ); ?></label>
+									<input
+										type="text"
+										id="rsn-label-<?php echo esc_attr( $type . '-' . $label_key ); ?>"
+										name="resanyar[labels][<?php echo esc_attr( $type ); ?>][<?php echo esc_attr( $label_key ); ?>]"
+										value="<?php echo esc_attr( $label_value ); ?>"
+										placeholder="<?php echo esc_attr( $placeholder ); ?>"
+										title="<?php echo esc_attr( $suggestion_list ); ?>"
+										list="rsn-label-suggestions-<?php echo esc_attr( $label_key ); ?>"
+										dir="auto"
+										data-label-input="<?php echo esc_attr( $label_key ); ?>"
+									/>
+								</div>
+							<?php endforeach; ?>
+						</div>
+					<?php endforeach; ?>
+
+					<?php foreach ( Resanyar_Template::label_suggestions() as $suggestion_key => $suggestion_items ) : ?>
+						<datalist id="rsn-label-suggestions-<?php echo esc_attr( $suggestion_key ); ?>">
+							<?php foreach ( $suggestion_items as $suggestion ) : ?>
+								<option value="<?php echo esc_attr( $suggestion ); ?>"></option>
+							<?php endforeach; ?>
+						</datalist>
+					<?php endforeach; ?>
+				</section>
+
+				<section class="rsn-card">
+					<header class="rsn-card__head">
+						<h3>
 							<?php esc_html_e( 'متن قالب', 'resanyar' ); ?>
 							<span class="rsn-type-badge" data-template-type-label><?php echo esc_html( Resanyar_Template::site_type_label( $current_type ) ); ?></span>
 						</h3>
@@ -224,7 +270,16 @@ $field_labels = array(
 						</button>
 					</div>
 
-					<p class="rsn-help"><?php esc_html_e( 'پیام‌ها به‌صورت متن ساده ارسال می‌شوند؛ نیازی به کدهای چیدمان نیست. طول هر پیام به‌صورت خودکار با محدودیت هر پیام‌رسان هماهنگ می‌شود.', 'resanyar' ); ?></p>
+					<?php $bold_title = (int) Resanyar_Settings::get_general( 'bold_title', 1 ); ?>
+					<label class="rsn-check rsn-bold-toggle">
+						<input type="checkbox" name="resanyar[bold_title]" value="1" <?php checked( $bold_title, 1 ); ?> data-bold-title />
+						<span>
+							<strong><?php esc_html_e( 'بولد شدن عنوان در پیام', 'resanyar' ); ?></strong>
+							<small><?php esc_html_e( 'عنوان مطلب در تلگرام، بله، سروش و ایتا به‌صورت بولد نمایش داده می‌شود. در روبیکا که متن ساده می‌پذیرد، عنوان بدون بولد ارسال می‌شود.', 'resanyar' ); ?></small>
+						</span>
+					</label>
+
+					<p class="rsn-help"><?php esc_html_e( 'پیام‌ها به‌صورت خودکار برای هر پیام‌رسان آماده می‌شوند و طول هر پیام با محدودیت همان پیام‌رسان هماهنگ می‌شود. اگر عنوان را از قالب حذف کنید، بولد هم انجام نمی‌شود.', 'resanyar' ); ?></p>
 				</section>
 			</div>
 

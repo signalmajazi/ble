@@ -59,6 +59,13 @@ class Resanyar_Sender_Rubika extends Resanyar_Sender_Base {
 	protected $docs_hint = 'در پنل ربات‌های روبیکا (botapi.rubika.ir) یک ربات بسازید، توکن آن را بردارید و ربات را در کانال ادمین کنید.';
 
 	/**
+	 * Rubika Bot API v3 only accepts plain text messages.
+	 *
+	 * @var bool
+	 */
+	protected $html_format = false;
+
+	/**
 	 * Send via Rubika Bot API v3.
 	 *
 	 * Files must be uploaded first (requestSendFile). If the upload fails the

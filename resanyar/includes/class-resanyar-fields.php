@@ -53,7 +53,7 @@ class Resanyar_Fields {
 		$author_name = $author_id ? get_the_author_meta( 'display_name', $author_id ) : '';
 		$permalink   = get_permalink( $post );
 
-		// ACF / custom field aliases used by the classic movie template.
+		// ACF / custom field aliases used by the movie template.
 		$fa_title    = self::meta_alias( array( 'fa_title', 'title_fa', 'movie_title', 'نام فارسی' ), $post->ID );
 		$released    = self::meta_alias( array( 'released', 'release_year', 'year', 'سال تولید', 'سال انتشار' ), $post->ID );
 		$imdb_rating = self::meta_alias( array( 'imdbRating', 'imdb_rating', 'imdb', 'IMDb', 'امتیاز IMDb', 'امتیاز' ), $post->ID );
@@ -75,10 +75,10 @@ class Resanyar_Fields {
 		if ( 'permalink' === $link_format ) {
 			$post_link = $permalink;
 		} elseif ( 'wp_short' === $link_format ) {
-			// WordPress default numeric short link: https://site/?p=16663
+			// WordPress default numeric short link: https://example.com/?p=16663
 			$post_link = add_query_arg( 'p', (int) $post->ID, home_url( '/' ) );
 		} else {
-			// Short site address + numeric post ID: https://movieq.top/16663
+			// Short site address + numeric post ID: https://example.com/16663
 			$post_link = $site_url . '/' . (int) $post->ID;
 		}
 

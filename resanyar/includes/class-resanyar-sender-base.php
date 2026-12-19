@@ -57,6 +57,13 @@ abstract class Resanyar_Sender_Base {
 	protected $monogram = '';
 
 	/**
+	 * Whether the platform accepts HTML formatted messages.
+	 *
+	 * @var bool
+	 */
+	protected $html_format = true;
+
+	/**
 	 * Platform key.
 	 *
 	 * @return string
@@ -402,8 +409,9 @@ abstract class Resanyar_Sender_Base {
 		set_transient( $lock_key, time(), 2 * MINUTE_IN_SECONDS );
 
 		try {
-			$data            = Resanyar_Fields::collect( $post_id );
-			$data['caption'] = Resanyar_Template::render( Resanyar_Settings::template(), $data );
+			$data               = Resanyar_Fields::collect( $post_id );
+			$data['title_line'] = Resanyar_Template::title_line( $data );
+			$data['caption']    = Resanyar_Template::render( Resanyar_Settings::template(), $data );
 
 			if ( '' === trim( $data['caption'] ) && empty( $data['image_url'] ) ) {
 				$result = $this->fail( __( 'محتوایی برای ارسال وجود ندارد.', 'resanyar' ) );
@@ -498,6 +506,97 @@ abstract class Resanyar_Sender_Base {
 	 * @return array{success:bool,error?:string}
 	 */
 	abstract protected function dispatch( array $data, array $config );
+
+	/**
+	 * Prepare the caption payload for the platform.
+	 *
+	 * The caption is truncated as plain text first, then the title line is
+	 * wrapped in <b> for platforms that understand HTML messages. When the
+	 * title is not found the plain text is returned without a parse mode so
+	 * the message is never rejected because of stray markup.
+	 *
+	 * @param array $data Prepared data including caption and title_line.
+	 * @param int   $max  Maximum caption length.
+	 * @return array{text:string,parse_mode:string}
+	 */
+	protected function caption_payload( array $data, $max ) {
+		$caption = isset( $data['caption'] ) ? (string) $data['caption'] : '';
+		$plain   = $this->limit( $caption, $max );
+
+		if ( ! $this->html_format || ! Resanyar_Settings::get_general( 'bold_title', 1 ) ) {
+			return array(
+				'text'       => $plain,
+				'parse_mode' => '',
+			);
+		}
+
+		$title = isset( $data['title_line'] ) ? (string) $data['title_line'] : '';
+		if ( '' === trim( $title ) ) {
+			return array(
+				'text'       => $plain,
+				'parse_mode' => '',
+			);
+		}
+
+		$html = Resanyar_Template::apply_bold_title( $plain, $title );
+		if ( $html === $plain ) {
+			return array(
+				'text'       => $plain,
+				'parse_mode' => '',
+			);
+		}
+
+		// The <b> tags and HTML entities count towards the platform limit.
+		if ( $max > 0 && mb_strlen( $html ) > $max ) {
+			$plain = $this->limit( $caption, max( 1, $max - 16 ) );
+			$html  = Resanyar_Template::apply_bold_title( $plain, $title );
+			if ( $html === $plain ) {
+				return array(
+					'text'       => $plain,
+					'parse_mode' => '',
+				);
+			}
+		}
+
+		return array(
+			'text'       => $html,
+			'parse_mode' => 'HTML',
+		);
+	}
+
+	/**
+	 * Build the same payload without any formatting, used as a fallback when
+	 * a platform rejects formatted messages.
+	 *
+	 * @param array  $fields Payload fields.
+	 * @param array  $data   Prepared data.
+	 * @param int    $max    Maximum length for this field.
+	 * @param string $key    Field name (caption or text).
+	 * @return array
+	 */
+	protected function plain_fields( array $fields, array $data, $max, $key ) {
+		unset( $fields['parse_mode'] );
+		$fields[ $key ] = $this->limit( isset( $data['caption'] ) ? $data['caption'] : '', $max );
+		return $fields;
+	}
+
+	/**
+	 * Attach the formatted caption or text and its parse mode to a payload.
+	 *
+	 * @param array  $fields Payload fields.
+	 * @param array  $data   Prepared data.
+	 * @param int    $max    Maximum length for this field.
+	 * @param string $key    Field name (caption or text).
+	 * @return array
+	 */
+	protected function with_format( array $fields, array $data, $max, $key ) {
+		$payload        = $this->caption_payload( $data, $max );
+		$fields[ $key ] = $payload['text'];
+		if ( '' !== $payload['parse_mode'] ) {
+			$fields['parse_mode'] = $payload['parse_mode'];
+		}
+		return $fields;
+	}
 
 	/**
 	 * Truncate a string to a maximum length.

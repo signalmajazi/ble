@@ -84,19 +84,29 @@ class Resanyar_Sender_Eitaa extends Resanyar_Sender_Base {
 			}
 
 			if ( $file ) {
-				$response = Resanyar_Http::post_multipart(
-					$base . 'sendFile',
-					array(
-						'chat_id' => $chat_id,
-						'caption' => $this->limit( $data['caption'], $this->max_caption ),
-					),
-					$file,
-					$args
+				$fields   = $this->with_format(
+					array( 'chat_id' => $chat_id ),
+					$data,
+					$this->max_caption,
+					'caption'
 				);
+				$response = Resanyar_Http::post_multipart( $base . 'sendFile', $fields, $file, $args );
+				$result   = $this->check_response( $response );
+
+				// Eitaa may reject an unknown parse_mode; retry the same image
+				// as plain text before giving up on the photo.
+				if ( empty( $result['success'] ) && isset( $fields['parse_mode'] ) ) {
+					$response = Resanyar_Http::post_multipart(
+						$base . 'sendFile',
+						$this->plain_fields( $fields, $data, $this->max_caption, 'caption' ),
+						$file,
+						$args
+					);
+					$result = $this->check_response( $response );
+				}
 
 				$this->remove_file( $file );
 
-				$result = $this->check_response( $response );
 				if ( ! empty( $result['success'] ) ) {
 					return $result;
 				}
@@ -114,15 +124,24 @@ class Resanyar_Sender_Eitaa extends Resanyar_Sender_Base {
 			}
 		}
 
-		$response = Resanyar_Http::post_fields(
-			$base . 'sendMessage',
-			array(
-				'chat_id' => $chat_id,
-				'text'    => $this->limit( $data['caption'], $this->max_text ),
-			),
-			$args
+		$fields   = $this->with_format(
+			array( 'chat_id' => $chat_id ),
+			$data,
+			$this->max_text,
+			'text'
 		);
+		$response = Resanyar_Http::post_fields( $base . 'sendMessage', $fields, $args );
+		$result   = $this->check_response( $response );
 
-		return $this->check_response( $response );
+		if ( empty( $result['success'] ) && isset( $fields['parse_mode'] ) ) {
+			$response = Resanyar_Http::post_fields(
+				$base . 'sendMessage',
+				$this->plain_fields( $fields, $data, $this->max_text, 'text' ),
+				$args
+			);
+			$result = $this->check_response( $response );
+		}
+
+		return $result;
 	}
 }

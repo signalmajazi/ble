@@ -251,6 +251,7 @@
 		var searchInput = $('[data-preview-search]');
 		var searchResults = $('[data-preview-results]');
 		var previewBtn = $('[data-preview-run]');
+		var boldInput = $('[data-bold-title]', form);
 
 		// Per-site-type templates.
 		var stores = {};
@@ -291,8 +292,16 @@
 		}
 
 		function refreshTypeUi() {
+			var label = (siteTypes[currentType] && siteTypes[currentType].label) || '';
 			if (typeLabel) {
-				typeLabel.textContent = (siteTypes[currentType] && siteTypes[currentType].label) || '';
+				typeLabel.textContent = label;
+			}
+			$all('[data-label-group]', form).forEach(function (group) {
+				group.hidden = group.getAttribute('data-label-group') !== currentType;
+			});
+			var labelType = $('[data-label-type-label]', form);
+			if (labelType) {
+				labelType.textContent = label;
 			}
 			if (statePill && textarea) {
 				var isDefault = textarea.value.trim() === defaultFor(currentType).trim();
@@ -401,12 +410,40 @@
 			return map;
 		}
 
+		function collectLabels() {
+			var map = {};
+			var group = $('[data-label-group="' + currentType + '"]', form);
+			if (!group) {
+				return map;
+			}
+			$all('[data-label-input]', group).forEach(function (input) {
+				map[input.getAttribute('data-label-input')] = input.value.trim();
+			});
+			return map;
+		}
+
 		$all('[data-emoji-input]', form).forEach(function (input) {
 			input.addEventListener('change', function () {
 				if (previewPostInput && previewPostInput.value) {
 					runPreview();
 				}
 			});
+		});
+
+		if (boldInput) {
+			boldInput.addEventListener('change', function () {
+				if (previewPostInput && previewPostInput.value) {
+					runPreview();
+				}
+			});
+		}
+
+		form.addEventListener('change', function (event) {
+			if (event.target && event.target.hasAttribute && event.target.hasAttribute('data-label-input')) {
+				if (previewPostInput && previewPostInput.value) {
+					runPreview();
+				}
+			}
 		});
 
 		// Post search helper.
@@ -478,6 +515,8 @@
 				post_id: previewPostInput.value,
 				template: textarea ? textarea.value : '',
 				site_type: currentType,
+				labels: JSON.stringify(collectLabels()),
+				bold_title: boldInput && boldInput.checked ? 1 : 0,
 				emoji: JSON.stringify(collectEmoji())
 			})
 				.then(function (result) {
@@ -486,7 +525,11 @@
 					}
 					var d = result.data;
 					if (previewCaption) {
-						previewCaption.textContent = d.caption || '';
+						if (d.caption_html) {
+							previewCaption.innerHTML = d.caption_html;
+						} else {
+							previewCaption.textContent = d.caption || '';
+						}
 					}
 					if (previewLength) {
 						previewLength.textContent = 'طول پیام: ' + Number(d.length || 0).toLocaleString('fa-IR') + ' نویسه';

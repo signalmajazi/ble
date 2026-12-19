@@ -557,7 +557,7 @@ class Resanyar_Template {
 	}
 
 	/**
-	 * Labels used by smart line tokens ({line:key} and classic tokens).
+	 * Base labels used by smart line tokens.
 	 *
 	 * @return array<string, string>
 	 */
@@ -581,6 +581,121 @@ class Resanyar_Template {
 			'price'       => __( 'قیمت', 'resanyar' ),
 			'site_name'   => __( 'نام سایت', 'resanyar' ),
 		);
+	}
+
+	/**
+	 * Label rows shown in the settings panel.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function label_items() {
+		return array(
+			'post_link'   => __( 'برچسب لینک پست', 'resanyar' ),
+			'description' => __( 'برچسب توضیحات', 'resanyar' ),
+			'released'    => __( 'برچسب سال تولید', 'resanyar' ),
+			'imdb_rating' => __( 'برچسب امتیاز', 'resanyar' ),
+			'duration'    => __( 'برچسب مدت زمان', 'resanyar' ),
+			'website_url' => __( 'برچسب وب‌سایت', 'resanyar' ),
+			'categories'  => __( 'برچسب دسته‌بندی', 'resanyar' ),
+			'date'        => __( 'برچسب تاریخ', 'resanyar' ),
+			'author'      => __( 'برچسب نویسنده', 'resanyar' ),
+			'tags'        => __( 'برچسب برچسب‌ها', 'resanyar' ),
+			'singer'      => __( 'برچسب خواننده', 'resanyar' ),
+			'song'        => __( 'برچسب نام آهنگ', 'resanyar' ),
+			'album'       => __( 'برچسب آلبوم', 'resanyar' ),
+			'price'       => __( 'برچسب قیمت', 'resanyar' ),
+		);
+	}
+
+	/**
+	 * Default labels per site type. Each type gets wording that fits its
+	 * content; the site owner can change or clear any of them.
+	 *
+	 * @return array<string, array<string, string>>
+	 */
+	public static function label_defaults_by_type() {
+		$base = self::line_labels();
+		unset( $base['title'], $base['link'], $base['site_name'] );
+
+		$map = array();
+		foreach ( array_keys( self::site_types() ) as $type ) {
+			$map[ $type ] = $base;
+		}
+
+		$map['news']['post_link']   = __( 'ادامه مطلب', 'resanyar' );
+		$map['news']['description'] = __( 'خلاصه خبر', 'resanyar' );
+
+		$map['movie']['post_link']   = __( 'دیدن فیلم', 'resanyar' );
+		$map['movie']['description'] = __( 'خلاصه داستان', 'resanyar' );
+		$map['movie']['categories']  = __( 'ژانر', 'resanyar' );
+
+		$map['music']['post_link']   = __( 'دانلود آهنگ', 'resanyar' );
+		$map['music']['description'] = __( 'متن آهنگ', 'resanyar' );
+		$map['music']['song']        = __( 'نام آهنگ', 'resanyar' );
+
+		$map['shop']['post_link']   = __( 'مشاهده و خرید', 'resanyar' );
+		$map['shop']['description'] = __( 'توضیحات محصول', 'resanyar' );
+
+		$map['blog']['post_link']   = __( 'ادامه مطلب', 'resanyar' );
+		$map['blog']['description'] = __( 'خلاصه', 'resanyar' );
+
+		return $map;
+	}
+
+	/**
+	 * Suggested wording for each label, used by the dropdown/list in settings.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function label_suggestions() {
+		return array(
+			'post_link'   => array( 'ادامه مطلب', 'مشاهده خبر', 'جزئیات خبر', 'دیدن فیلم', 'تماشای فیلم', 'دانلود فیلم', 'دانلود آهنگ', 'شنیدن آهنگ', 'مشاهده و خرید', 'خرید محصول', 'مشاهده محصول', 'مشاهده مطلب' ),
+			'description' => array( 'خلاصه خبر', 'خلاصه داستان', 'متن آهنگ', 'توضیحات محصول', 'خلاصه', 'توضیحات' ),
+			'categories'  => array( 'دسته', 'دسته‌بندی', 'ژانر', 'سبک' ),
+			'date'        => array( 'تاریخ انتشار', 'تاریخ' ),
+			'author'      => array( 'نویسنده', 'خبرنگار' ),
+			'released'    => array( 'سال تولید', 'سال انتشار', 'سال' ),
+			'imdb_rating' => array( 'امتیاز IMDb', 'امتیاز' ),
+			'duration'    => array( 'مدت زمان', 'زمان' ),
+			'price'       => array( 'قیمت', 'قیمت محصول' ),
+			'website_url' => array( 'وب‌سایت', 'سایت' ),
+			'singer'      => array( 'خواننده', 'خواننده اصلی' ),
+			'song'        => array( 'نام آهنگ', 'آهنگ' ),
+			'album'       => array( 'آلبوم', 'نام آلبوم' ),
+			'tags'        => array( 'برچسب‌ها', 'برچسب' ),
+		);
+	}
+
+	/**
+	 * Resolve the label for a line token.
+	 *
+	 * @param string $key  Line key.
+	 * @param array  $args Optional. site_type and labels overrides.
+	 * @return string
+	 */
+	public static function label( $key, array $args = array() ) {
+		$base = self::line_labels();
+		if ( ! isset( $base[ $key ] ) ) {
+			return '';
+		}
+
+		$site_type = isset( $args['site_type'] ) ? sanitize_key( (string) $args['site_type'] ) : '';
+		$defaults  = self::label_defaults_by_type();
+
+		if ( isset( $args['labels'] ) && is_array( $args['labels'] ) && array_key_exists( $key, $args['labels'] ) && is_scalar( $args['labels'][ $key ] ) ) {
+			return trim( (string) $args['labels'][ $key ] );
+		}
+
+		$settings = Resanyar_Settings::label_settings( $site_type );
+		if ( array_key_exists( $key, $settings ) ) {
+			return trim( (string) $settings[ $key ] );
+		}
+
+		if ( '' !== $site_type && isset( $defaults[ $site_type ][ $key ] ) ) {
+			return $defaults[ $site_type ][ $key ];
+		}
+
+		return $base[ $key ];
 	}
 
 	/**
@@ -745,9 +860,8 @@ class Resanyar_Template {
 			return '';
 		}
 
-		$labels = self::line_labels();
-		$label  = isset( $labels[ $key ] ) ? $labels[ $key ] : '';
-		$emoji  = self::emoji( $key, $args );
+		$label = self::label( $key, $args );
+		$emoji = self::emoji( $key, $args );
 
 		$prefix = '';
 		if ( '' !== $emoji ) {
@@ -766,6 +880,54 @@ class Resanyar_Template {
 		}
 
 		return rtrim( $prefix ) . ' ' . $value;
+	}
+
+	/**
+	 * Plain text of the title line (emoji + title), used to bold the title.
+	 *
+	 * @param array $data Collected data.
+	 * @param array $args Optional. emoji, site_type, labels.
+	 * @return string
+	 */
+	public static function title_line( array $data, array $args = array() ) {
+		if ( empty( $args['site_type'] ) && ! empty( $data['site_type'] ) ) {
+			$args['site_type'] = $data['site_type'];
+		}
+
+		return resanyar_normalize_text( self::render_line( 'title', $data, $args ) );
+	}
+
+	/**
+	 * Convert a plain caption to messenger-safe HTML with a bold title line.
+	 *
+	 * Everything is escaped first, then the first occurrence of the title line
+	 * is wrapped in <b>. Returns the input unchanged when the title is absent.
+	 *
+	 * @param string $caption    Plain caption.
+	 * @param string $title_line Plain title line.
+	 * @return string
+	 */
+	public static function apply_bold_title( $caption, $title_line ) {
+		$caption    = (string) $caption;
+		$title_line = resanyar_normalize_text( (string) $title_line );
+
+		if ( '' === $title_line ) {
+			return $caption;
+		}
+
+		$position = mb_strpos( $caption, $title_line );
+		if ( false === $position ) {
+			return $caption;
+		}
+
+		$before = mb_substr( $caption, 0, $position );
+		$after  = mb_substr( $caption, $position + mb_strlen( $title_line ) );
+
+		$escape = function ( $text ) {
+			return htmlspecialchars( (string) $text, ENT_NOQUOTES, 'UTF-8' );
+		};
+
+		return $escape( $before ) . '<b>' . $escape( $title_line ) . '</b>' . $escape( $after );
 	}
 
 	/**

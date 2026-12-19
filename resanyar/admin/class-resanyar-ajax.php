@@ -192,14 +192,35 @@ class Resanyar_Ajax {
 			}
 		}
 
-		$data            = Resanyar_Fields::collect( $post_id, isset( $args['site_type'] ) ? $args['site_type'] : null );
-		$data['caption'] = Resanyar_Template::render( $template, $data, $args );
+		$label_type = isset( $args['site_type'] ) ? $args['site_type'] : Resanyar_Settings::site_type();
+		if ( isset( $_POST['labels'] ) && is_string( $_POST['labels'] ) && '' !== $_POST['labels'] ) {
+			$labels_input = json_decode( wp_unslash( $_POST['labels'] ), true );
+			if ( is_array( $labels_input ) ) {
+				$clean_labels          = Resanyar_Settings::sanitize_labels( array( 'labels' => array( $label_type => $labels_input ) ) );
+				$args['labels']        = isset( $clean_labels[ $label_type ] ) ? $clean_labels[ $label_type ] : array();
+			}
+		}
+
+		$bold = isset( $_POST['bold_title'] ) ? ( ! empty( $_POST['bold_title'] ) ? 1 : 0 ) : (int) Resanyar_Settings::get_general( 'bold_title', 1 );
+
+		$data               = Resanyar_Fields::collect( $post_id, isset( $args['site_type'] ) ? $args['site_type'] : null );
+		$data['title_line'] = Resanyar_Template::title_line( $data, $args );
+		$data['caption']    = Resanyar_Template::render( $template, $data, $args );
+
+		$caption_html = '';
+		if ( $bold ) {
+			$formatted = Resanyar_Template::apply_bold_title( $data['caption'], $data['title_line'] );
+			if ( $formatted !== $data['caption'] ) {
+				$caption_html = $formatted;
+			}
+		}
 
 		wp_send_json_success(
 			array(
-				'caption'   => $data['caption'],
-				'length'    => mb_strlen( $data['caption'] ),
-				'image_url' => $data['image_url'],
+				'caption'      => $data['caption'],
+				'caption_html' => $caption_html,
+				'length'       => mb_strlen( $data['caption'] ),
+				'image_url'    => $data['image_url'],
 			)
 		);
 	}

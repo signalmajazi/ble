@@ -61,11 +61,13 @@ class Resanyar_Settings {
 				'website_url'     => '',
 				'link_format'     => 'site_id',
 				'send_image'      => 1,
+				'bold_title'      => 1,
 				'max_description' => 1200,
 				'debug_mode'      => 0,
 			),
 			'site_type' => '',
 			'templates' => $templates,
+			'labels'    => Resanyar_Template::label_defaults_by_type(),
 			'emoji'     => Resanyar_Template::emoji_defaults(),
 			'fields'    => array(
 				'title'       => array(
@@ -286,6 +288,22 @@ class Resanyar_Settings {
 	}
 
 	/**
+	 * Labels configured for a site type, merged with that type's defaults.
+	 *
+	 * @param string|null $type Site type; defaults to the active one.
+	 * @return array<string, string>
+	 */
+	public static function label_settings( $type = null ) {
+		$type     = null === $type || '' === $type ? self::site_type() : self::resolve_site_type( $type );
+		$all      = self::all();
+		$defaults = Resanyar_Template::label_defaults_by_type();
+		$default  = isset( $defaults[ $type ] ) ? $defaults[ $type ] : array();
+		$saved    = isset( $all['labels'][ $type ] ) && is_array( $all['labels'][ $type ] ) ? $all['labels'][ $type ] : array();
+
+		return array_merge( $default, $saved );
+	}
+
+	/**
 	 * Get field mapping settings.
 	 *
 	 * @return array
@@ -358,6 +376,13 @@ class Resanyar_Settings {
 			$link_format = 'site_id';
 		}
 
+		// The bold option is managed on the template page; keep it when the
+		// general settings form (which does not contain it) is submitted.
+		$current    = self::general();
+		$bold_title = array_key_exists( 'bold_title', $input )
+			? ( empty( $input['bold_title'] ) ? 0 : 1 )
+			: ( isset( $current['bold_title'] ) ? (int) $current['bold_title'] : 1 );
+
 		return array(
 			'post_types'      => $post_types,
 			'send_on_update'  => empty( $input['send_on_update'] ) ? 0 : 1,
@@ -365,6 +390,7 @@ class Resanyar_Settings {
 			'website_url'     => isset( $input['website_url'] ) ? untrailingslashit( esc_url_raw( trim( (string) $input['website_url'] ) ) ) : '',
 			'link_format'     => $link_format,
 			'send_image'      => empty( $input['send_image'] ) ? 0 : 1,
+			'bold_title'      => $bold_title,
 			'max_description' => $max_description,
 			'debug_mode'      => empty( $input['debug_mode'] ) ? 0 : 1,
 		);
@@ -460,9 +486,47 @@ class Resanyar_Settings {
 		return array(
 			'site_type' => $site_type,
 			'templates' => $templates,
+			'labels'    => self::sanitize_labels( $input ),
 			'emoji'     => self::sanitize_emoji( $input_emoji ),
 			'fields'    => $fields,
 		);
+	}
+
+	/**
+	 * Sanitize the per-type label map. An empty label is kept on purpose so
+	 * the site owner can hide a label completely.
+	 *
+	 * @param array $input Raw form input.
+	 * @return array<string, array<string, string>>
+	 */
+	public static function sanitize_labels( array $input ) {
+		$submitted = isset( $input['labels'] ) && is_array( $input['labels'] ) ? $input['labels'] : array();
+		$current   = self::all();
+		$saved     = isset( $current['labels'] ) && is_array( $current['labels'] ) ? $current['labels'] : array();
+		$defaults  = Resanyar_Template::label_defaults_by_type();
+		$clean     = array();
+
+		foreach ( $defaults as $type => $type_defaults ) {
+			$clean[ $type ] = array();
+			$rows           = isset( $submitted[ $type ] ) && is_array( $submitted[ $type ] ) ? $submitted[ $type ] : null;
+
+			foreach ( $type_defaults as $key => $default ) {
+				if ( null !== $rows && array_key_exists( $key, $rows ) && is_scalar( $rows[ $key ] ) ) {
+					$value = trim( sanitize_text_field( (string) $rows[ $key ] ) );
+					if ( mb_strlen( $value ) > 40 ) {
+						$value = mb_substr( $value, 0, 40 );
+					}
+				} elseif ( isset( $saved[ $type ][ $key ] ) ) {
+					$value = (string) $saved[ $type ][ $key ];
+				} else {
+					$value = $default;
+				}
+
+				$clean[ $type ][ $key ] = $value;
+			}
+		}
+
+		return $clean;
 	}
 
 	/**

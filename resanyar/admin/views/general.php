@@ -100,15 +100,15 @@ unset( $post_types['attachment'] );
 						dir="ltr"
 						placeholder="https://example.com"
 					/>
-					<p class="rsn-help"><?php esc_html_e( 'اگر خالی باشد، آدرس اصلی همین سایت استفاده می‌شود. لینک پست کوتاه ساخته می‌شود تا پیام شلوغ نشود (مثلاً https://movieq.top/16663).', 'resanyar' ); ?></p>
+					<p class="rsn-help"><?php esc_html_e( 'اگر خالی باشد، آدرس اصلی همین سایت استفاده می‌شود. لینک پست کوتاه ساخته می‌شود تا پیام شلوغ نشود (مثلاً https://example.com/16663).', 'resanyar' ); ?></p>
 				</div>
 
 				<div class="rsn-field">
 					<label for="rsn-link-format"><?php esc_html_e( 'قالب لینک پست ({post_link})', 'resanyar' ); ?></label>
 					<?php $link_format = isset( $general['link_format'] ) ? $general['link_format'] : 'site_id'; ?>
 					<select id="rsn-link-format" name="resanyar[link_format]">
-						<option value="site_id" <?php selected( $link_format, 'site_id' ); ?>><?php esc_html_e( 'آدرس سایت + شناسهٔ عددی (مثلاً https://movieq.top/16663)', 'resanyar' ); ?></option>
-						<option value="wp_short" <?php selected( $link_format, 'wp_short' ); ?>><?php esc_html_e( 'لینک کوتاه پیش‌فرض وردپرس (مثلاً https://site.com/?p=16663)', 'resanyar' ); ?></option>
+						<option value="site_id" <?php selected( $link_format, 'site_id' ); ?>><?php esc_html_e( 'آدرس سایت + شناسهٔ عددی (مثلاً https://example.com/16663)', 'resanyar' ); ?></option>
+						<option value="wp_short" <?php selected( $link_format, 'wp_short' ); ?>><?php esc_html_e( 'لینک کوتاه پیش‌فرض وردپرس (مثلاً https://example.com/?p=16663)', 'resanyar' ); ?></option>
 						<option value="permalink" <?php selected( $link_format, 'permalink' ); ?>><?php esc_html_e( 'لینک کامل و دائمی مطلب (نشانی پیش‌فرض وردپرس)', 'resanyar' ); ?></option>
 					</select>
 					<p class="rsn-help"><?php esc_html_e( 'حالت پیشنهادی، «آدرس سایت + شناسهٔ عددی» است؛ کوتاه است و به نامک طولانی مطلب وابسته نیست.', 'resanyar' ); ?></p>

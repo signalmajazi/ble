@@ -68,10 +68,14 @@ class Resanyar_Sender_Soroush extends Resanyar_Sender_Base {
 		if ( ! empty( $data['image_url'] ) ) {
 			$response = Resanyar_Http::post_fields(
 				$base . 'sendPhoto',
-				array(
-					'chat_id' => $chat_id,
-					'photo'   => $data['image_url'],
-					'caption' => $this->limit( $data['caption'], $this->max_caption ),
+				$this->with_format(
+					array(
+						'chat_id' => $chat_id,
+						'photo'   => $data['image_url'],
+					),
+					$data,
+					$this->max_caption,
+					'caption'
 				),
 				$args
 			);
@@ -81,9 +85,11 @@ class Resanyar_Sender_Soroush extends Resanyar_Sender_Base {
 
 		$response = Resanyar_Http::post_fields(
 			$base . 'sendMessage',
-			array(
-				'chat_id' => $chat_id,
-				'text'    => $this->limit( $data['caption'], $this->max_text ),
+			$this->with_format(
+				array( 'chat_id' => $chat_id ),
+				$data,
+				$this->max_text,
+				'text'
 			),
 			$args
 		);

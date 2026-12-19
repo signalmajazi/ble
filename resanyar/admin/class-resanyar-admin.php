@@ -60,12 +60,86 @@ class Resanyar_Admin {
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
+		add_action( 'in_admin_header', array( $this, 'clear_foreign_notices' ), 1 );
+		add_filter( 'admin_body_class', array( $this, 'body_class' ) );
 		add_action( 'admin_post_resanyar_save_general', array( $this, 'save_general' ) );
 		add_action( 'admin_post_resanyar_save_platforms', array( $this, 'save_platforms' ) );
 		add_action( 'admin_post_resanyar_save_template', array( $this, 'save_template' ) );
 		add_action( 'admin_post_resanyar_clear_logs', array( $this, 'clear_logs' ) );
 		add_action( 'admin_post_resanyar_clear_stats', array( $this, 'clear_stats' ) );
 		add_filter( 'plugin_action_links_' . RESANYAR_BASENAME, array( $this, 'action_links' ) );
+	}
+
+	/**
+	 * Whether the current admin screen belongs to the plugin.
+	 *
+	 * @return bool
+	 */
+	public function is_plugin_page() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only screen detection.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		$pages = self::pages();
+		return '' !== $page && isset( $pages[ $page ] );
+	}
+
+	/**
+	 * Remove notices injected by WordPress and other plugins on plugin pages
+	 * so they cannot push the plugin header and navigation out of place.
+	 *
+	 * @return void
+	 */
+	public function clear_foreign_notices() {
+		if ( ! $this->is_plugin_page() ) {
+			return;
+		}
+
+		foreach ( array( 'admin_notices', 'all_admin_notices', 'network_admin_notices', 'user_admin_notices' ) as $hook ) {
+			remove_all_actions( $hook );
+		}
+	}
+
+	/**
+	 * Add a body class used to scope admin styles to plugin pages.
+	 *
+	 * @param string $classes Existing classes.
+	 * @return string
+	 */
+	public function body_class( $classes ) {
+		if ( $this->is_plugin_page() ) {
+			$classes .= ' rsn-admin';
+		}
+		return $classes;
+	}
+
+	/**
+	 * Vector icon used for the plugin entry in the admin sidebar.
+	 *
+	 * @return string Data URI.
+	 */
+	protected static function menu_icon() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#f0f0f1" d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>';
+		return 'data:image/svg+xml;base64,' . base64_encode( $svg );
+	}
+
+	/**
+	 * Inline vector icon for a navigation tab.
+	 *
+	 * @param string $slug Page slug.
+	 * @return string SVG markup.
+	 */
+	protected static function nav_icon( $slug ) {
+		$icons = array(
+			'resanyar'           => '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+			'resanyar-platforms' => '<circle cx="6" cy="12" r="2.4"/><circle cx="17.5" cy="6" r="2.4"/><circle cx="17.5" cy="18" r="2.4"/><path d="M8.1 10.9 15.4 7.4M8.1 13.1l7.3 3.5"/>',
+			'resanyar-template'  => '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8.5h10M7 12h10M7 15.5h6"/>',
+			'resanyar-general'   => '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
+			'resanyar-test'      => '<path d="M4 12l15-7-4.5 14-3-5.5L4 12z"/>',
+			'resanyar-stats'     => '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+			'resanyar-logs'      => '<path d="M5 6h.01M5 12h.01M5 18h.01M9 6h10M9 12h10M9 18h10"/>',
+		);
+
+		$inner = isset( $icons[ $slug ] ) ? $icons[ $slug ] : $icons['resanyar'];
+		return '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $inner . '</svg>';
 	}
 
 	/**
@@ -95,7 +169,7 @@ class Resanyar_Admin {
 			self::CAPABILITY,
 			$first,
 			array( $this, 'render_page' ),
-			'dashicons-megaphone',
+			self::menu_icon(),
 			58
 		);
 
@@ -156,8 +230,8 @@ class Resanyar_Admin {
 				'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
 				'nonce'     => wp_create_nonce( Resanyar_Ajax::NONCE ),
 				'postId'    => $is_editor && ! empty( $_GET['post'] ) ? absint( $_GET['post'] ) : 0, // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-				'siteType'        => Resanyar_Settings::site_type(),
-				'siteTypes'       => $site_types,
+				'siteType'  => Resanyar_Settings::site_type(),
+				'siteTypes' => $site_types,
 				'i18n'            => array(
 					'sending'         => __( 'در حال ارسال…', 'resanyar' ),
 					'send'            => __( 'ارسال', 'resanyar' ),
@@ -253,7 +327,8 @@ class Resanyar_Admin {
 						href="<?php echo esc_url( self::page_url( $slug ) ); ?>"
 						<?php echo $slug === $current ? 'aria-current="page"' : ''; ?>
 					>
-						<?php echo esc_html( $page['title'] ); ?>
+						<span class="rsn-nav__icon" aria-hidden="true"><?php echo self::nav_icon( $slug ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></span>
+						<span><?php echo esc_html( $page['title'] ); ?></span>
 					</a>
 				<?php endforeach; ?>
 			</nav>
@@ -331,11 +406,13 @@ class Resanyar_Admin {
 		$input = isset( $_POST['resanyar'] ) && is_array( $_POST['resanyar'] ) ? wp_unslash( $_POST['resanyar'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in Resanyar_Settings::sanitize_template().
 		$clean = Resanyar_Settings::sanitize_template( $input );
 
-		$all              = Resanyar_Settings::all();
-		$all['site_type'] = $clean['site_type'];
-		$all['templates'] = $clean['templates'];
-		$all['emoji']     = $clean['emoji'];
-		$all['fields']    = $clean['fields'];
+		$all                          = Resanyar_Settings::all();
+		$all['site_type']             = $clean['site_type'];
+		$all['templates']             = $clean['templates'];
+		$all['labels']                = $clean['labels'];
+		$all['emoji']                 = $clean['emoji'];
+		$all['fields']                = $clean['fields'];
+		$all['general']['bold_title'] = empty( $input['bold_title'] ) ? 0 : 1;
 		unset( $all['template'] );
 		update_option( Resanyar_Settings::OPTION, $all );
 		Resanyar_Settings::flush_cache();
