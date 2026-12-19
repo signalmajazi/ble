@@ -70,6 +70,8 @@ final class Resanyar_Plugin {
 		// Bot webhook and modules (publish from messenger, comment management).
 		$this->bot = new Resanyar_Bot();
 
+		add_action( 'init', array( $this, 'maybe_upgrade' ), 5 );
+
 		// Admin, AJAX and meta box.
 		new Resanyar_Ajax();
 		new Resanyar_Metabox();
@@ -80,6 +82,33 @@ final class Resanyar_Plugin {
 
 		register_activation_hook( RESANYAR_FILE, array( 'Resanyar_Activator', 'activate' ) );
 		register_deactivation_hook( RESANYAR_FILE, array( 'Resanyar_Activator', 'deactivate' ) );
+	}
+
+	/**
+	 * One-time migrations for updates from older versions.
+	 *
+	 * @return void
+	 */
+	public function maybe_upgrade() {
+		$installed = (string) get_option( 'resanyar_version', '' );
+		if ( version_compare( $installed, RESANYAR_VERSION, '>=' ) ) {
+			return;
+		}
+
+		if ( version_compare( $installed, '1.8.0', '<' ) ) {
+			$settings = Resanyar_Settings::all();
+			if ( isset( $settings['bot'] ) && is_array( $settings['bot'] ) ) {
+				// Older versions defaulted to "pending only", which silently
+				// skipped comments that WordPress published immediately.
+				if ( ! isset( $settings['bot']['comments_status'] ) || 'pending' === $settings['bot']['comments_status'] ) {
+					$settings['bot']['comments_status'] = 'all';
+					update_option( Resanyar_Settings::OPTION, $settings );
+					Resanyar_Settings::flush_cache();
+				}
+			}
+		}
+
+		update_option( 'resanyar_version', RESANYAR_VERSION );
 	}
 
 	/**

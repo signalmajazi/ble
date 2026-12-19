@@ -65,6 +65,32 @@ class Resanyar_Comments {
 	}
 
 	/**
+	 * Human readable reason why the feature is not usable.
+	 *
+	 * @return string Empty string when enabled and ready.
+	 */
+	public function disabled_reason() {
+		if ( ! Resanyar_Settings::get_bot( 'enabled', 0 ) ) {
+			return __( 'ربات خاموش است؛ تیک «فعال‌کردن ربات» را در بخش «اتصال ربات» بزنید و ذخیره کنید.', 'resanyar' );
+		}
+
+		if ( ! Resanyar_Settings::get_bot( 'comments_enabled', 0 ) ) {
+			return __( 'اطلاع‌رسانی دیدگاه‌ها خاموش است؛ تیک «فعال‌کردن اطلاع‌رسانی دیدگاه‌ها» را بزنید و ذخیره کنید.', 'resanyar' );
+		}
+
+		$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
+		if ( '' === $platform ) {
+			return __( 'پلتفرم ربات انتخاب نشده است؛ در بخش «اتصال ربات» بله یا تلگرام را انتخاب و ذخیره کنید.', 'resanyar' );
+		}
+
+		if ( null === $this->api() ) {
+			return __( 'توکن ربات برای پلتفرم انتخاب‌شده ثبت نشده است؛ آن را در صفحهٔ «پلتفرم‌ها» وارد کنید.', 'resanyar' );
+		}
+
+		return '';
+	}
+
+	/**
 	 * Bot API client for the configured platform.
 	 *
 	 * @return Resanyar_Bot_Api|null
@@ -75,12 +101,110 @@ class Resanyar_Comments {
 	}
 
 	/**
+	 * Send a test notification and report the state of every prerequisite so
+	 * the admin can see why new comments do or do not reach the bot.
+	 *
+	 * @return array<int, array{name:string,success:bool,message:string}>
+	 */
+	public function test_notification() {
+		$rows = array();
+
+		$reason = $this->disabled_reason();
+		$rows[] = array(
+			'name'    => __( 'وضعیت اطلاع‌رسانی دیدگاه‌ها', 'resanyar' ),
+			'success' => '' === $reason,
+			'message' => '' === $reason ? __( 'فعال و آماده است.', 'resanyar' ) : $reason,
+		);
+
+		$status = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_status', 'all' ) );
+		$mode   = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_mode', 'buttons' ) );
+		$rows[] = array(
+			'name'    => __( 'فیلتر دیدگاه‌ها', 'resanyar' ),
+			'success' => true,
+			'message' => sprintf(
+				/* translators: 1: status filter label, 2: mode label. */
+				__( 'دیدگاه‌های قابل ارسال: %1$s — حالت کار: %2$s', 'resanyar' ),
+				'pending' === $status ? __( 'فقط در انتظار تأیید', 'resanyar' ) : __( 'همهٔ دیدگاه‌های جدید', 'resanyar' ),
+				'notify' === $mode ? __( 'فقط اطلاع‌رسانی', 'resanyar' ) : __( 'همراه دکمه‌ها', 'resanyar' )
+			),
+		);
+
+		$api = $this->api();
+		if ( ! $api || '' !== $reason ) {
+			return $rows;
+		}
+
+		$chats = $this->targets();
+		if ( empty( $chats ) ) {
+			$rows[] = array(
+				'name'    => __( 'گفت‌وگوهای دریافت‌کننده', 'resanyar' ),
+				'success' => false,
+				'message' => __( 'هیچ گفت‌وگو یا کاربر مجازی ثبت نشده است؛ در بخش «دسترسی مجاز» شناسهٔ گفت‌وگو یا کاربر خود را وارد و ذخیره کنید.', 'resanyar' ),
+			);
+			return $rows;
+		}
+
+		$rows[] = array(
+			'name'    => __( 'گفت‌وگوهای دریافت‌کننده', 'resanyar' ),
+			'success' => true,
+			'message' => sprintf(
+				/* translators: %s: comma separated chat IDs. */
+				__( 'اعلان به این شناسه‌ها فرستاده می‌شود: %s', 'resanyar' ),
+				implode( '، ', array_map( 'strval', $chats ) )
+			),
+		);
+
+		$text = '<b>' . esc_html__( 'تست اطلاع‌رسانی دیدگاه', 'resanyar' ) . '</b>' . "\n"
+			. esc_html__( 'این یک پیام آزمایشی است؛ اگر آن را می‌بینید، ارسال دیدگاه‌های جدید به ربات درست کار می‌کند.', 'resanyar' );
+
+		foreach ( $chats as $chat_id ) {
+			$result = $api->send_message( $chat_id, $text );
+			$ok     = ! empty( $result['success'] );
+			if ( ! $ok ) {
+				$error = isset( $result['error'] ) ? (string) $result['error'] : __( 'بدون جزئیات', 'resanyar' );
+				Resanyar_Logger::error(
+					sprintf(
+						/* translators: 1: chat ID, 2: error reason. */
+						__( 'ارسال پیام آزمایشی دیدگاه به گفت‌وگو ناموفق بود (گفت‌وگو: %1$s): %2$s', 'resanyar' ),
+						(string) $chat_id,
+						$error
+					),
+					'bot'
+				);
+			}
+			$rows[] = array(
+				'name'    => sprintf(
+					/* translators: %s: chat ID. */
+					__( 'ارسال تست به گفت‌وگوی %s', 'resanyar' ),
+					(string) $chat_id
+				),
+				'success' => $ok,
+				'message' => $ok
+					? __( 'پیام آزمایشی فرستاده شد؛ پیام‌رسان را باز کنید.', 'resanyar' )
+					: sprintf(
+						/* translators: %s: error reason. */
+						__( 'ارسال ناموفق بود: %s', 'resanyar' ),
+						isset( $result['error'] ) ? (string) $result['error'] : __( 'بدون جزئیات', 'resanyar' )
+					),
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
 	 * Chat IDs that receive comment notifications.
 	 *
 	 * @return string[]
 	 */
 	protected function targets() {
 		$chats = Resanyar_Settings::sanitize_id_list( (string) Resanyar_Settings::get_bot( 'allowed_chats', '' ) );
+
+		// In Telegram and Bale a private chat ID equals the user ID, so the
+		// allowed users also receive notifications in their private chat.
+		$users = Resanyar_Settings::sanitize_id_list( (string) Resanyar_Settings::get_bot( 'allowed_users', '' ) );
+		$chats = array_merge( $chats, $users );
+
 		if ( empty( $chats ) ) {
 			$platform = sanitize_key( (string) Resanyar_Settings::get_bot( 'platform', '' ) );
 			foreach ( Resanyar_Settings::platform_channels( $platform ) as $channel ) {
@@ -90,7 +214,7 @@ class Resanyar_Comments {
 			}
 		}
 
-		return array_slice( array_values( array_unique( $chats ) ), 0, 5 );
+		return array_slice( array_values( array_unique( $chats ) ), 0, 10 );
 	}
 
 	/**
@@ -116,24 +240,18 @@ class Resanyar_Comments {
 			return true;
 		}
 
-		$admin_id = $this->bot->admin_user_id();
-		if ( $admin_id && (int) $comment->user_id === $admin_id ) {
+		// Comments created by the bot core itself (replies sent from the chat).
+		if ( get_comment_meta( $comment->comment_ID, self::NOTIFIED_META, true ) ) {
 			return true;
 		}
 
-		$admin_email = strtolower( trim( (string) get_option( 'admin_email' ) ) );
-		if ( '' !== $admin_email && strtolower( trim( (string) $comment->comment_author_email ) ) === $admin_email ) {
-			return true;
-		}
-
-		if ( $comment->user_id ) {
-			$user = get_userdata( (int) $comment->user_id );
-			if ( $user && user_can( $user, 'moderate_comments' ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		/**
+		 * Filter whether a new comment should be skipped by the bot.
+		 *
+		 * @param bool       $skip    Whether to skip. Default false.
+		 * @param WP_Comment $comment Comment being inserted.
+		 */
+		return (bool) apply_filters( 'resanyar_skip_comment_notification', false, $comment );
 	}
 
 	/**
@@ -143,12 +261,12 @@ class Resanyar_Comments {
 	 * @return bool
 	 */
 	protected function matches_status( $comment ) {
-		$status = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_status', 'pending' ) );
-		if ( 'all' === $status ) {
-			return in_array( (string) $comment->comment_approved, array( '0', '1' ), true );
+		$status = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_status', 'all' ) );
+		if ( 'pending' === $status ) {
+			return '0' === (string) $comment->comment_approved;
 		}
 
-		return '0' === (string) $comment->comment_approved;
+		return in_array( (string) $comment->comment_approved, array( '0', '1' ), true );
 	}
 
 	/**
@@ -163,7 +281,16 @@ class Resanyar_Comments {
 			return;
 		}
 
-		if ( ! $this->is_enabled() ) {
+		$reason = $this->disabled_reason();
+		if ( '' !== $reason ) {
+			Resanyar_Logger::info(
+				sprintf(
+					/* translators: %s: reason. */
+					__( 'اطلاع‌رسانی دیدگاه انجام نشد: %s', 'resanyar' ),
+					$reason
+				),
+				'bot'
+			);
 			return;
 		}
 
@@ -172,6 +299,14 @@ class Resanyar_Comments {
 		}
 
 		if ( ! $this->matches_status( $comment ) ) {
+			Resanyar_Logger::info(
+				sprintf(
+					/* translators: %d: comment ID. */
+					__( 'اطلاع‌رسانی دیدگاه شمارهٔ %d انجام نشد: وضعیت دیدگاه با فیلتر انتخاب‌شده هم‌خوان نیست.', 'resanyar' ),
+					(int) $comment_id
+				),
+				'bot'
+			);
 			return;
 		}
 
@@ -199,7 +334,7 @@ class Resanyar_Comments {
 			return;
 		}
 
-		if ( 'all' !== sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_status', 'pending' ) ) ) {
+		if ( 'all' !== sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_status', 'all' ) ) ) {
 			return;
 		}
 
@@ -228,6 +363,14 @@ class Resanyar_Comments {
 
 		$chats = $this->targets();
 		if ( empty( $chats ) ) {
+			Resanyar_Logger::warning(
+				sprintf(
+					/* translators: %d: comment ID. */
+					__( 'اطلاع‌رسانی دیدگاه شمارهٔ %d انجام نشد: هیچ گفت‌وگو یا کاربر مجازی ثبت نشده است.', 'resanyar' ),
+					(int) $comment->comment_ID
+				),
+				'bot'
+			);
 			return;
 		}
 
@@ -276,11 +419,30 @@ class Resanyar_Comments {
 		$mode     = sanitize_key( (string) Resanyar_Settings::get_bot( 'comments_mode', 'buttons' ) );
 		$keyboard = ( 'buttons' === $mode ) ? $this->keyboard( $comment ) : null;
 
+		$sent = false;
 		foreach ( $chats as $chat_id ) {
-			$api->send_message( $chat_id, implode( "\n", $lines ), $keyboard );
+			$result = $api->send_message( $chat_id, implode( "\n", $lines ), $keyboard );
+			if ( ! empty( $result['success'] ) ) {
+				$sent = true;
+			} else {
+				$reason = isset( $result['error'] ) ? (string) $result['error'] : ( isset( $result['description'] ) ? (string) $result['description'] : '' );
+				Resanyar_Logger::error(
+					sprintf(
+						/* translators: 1: chat ID, 2: error reason. */
+						__( 'ارسال اطلاع‌رسانی دیدگاه به گفت‌وگو ناموفق بود (گفت‌وگو: %1$s): %2$s', 'resanyar' ),
+						(string) $chat_id,
+						'' !== $reason ? $reason : __( 'بدون جزئیات', 'resanyar' )
+					),
+					'bot'
+				);
+			}
 		}
 
-		update_comment_meta( $comment->comment_ID, self::NOTIFIED_META, time() );
+		// Only mark as notified when at least one chat received the message so
+		// a failed send can be retried by approving/inserting again.
+		if ( $sent ) {
+			update_comment_meta( $comment->comment_ID, self::NOTIFIED_META, time() );
+		}
 	}
 
 	/**

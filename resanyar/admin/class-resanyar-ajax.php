@@ -354,8 +354,22 @@ class Resanyar_Ajax {
 		}
 
 		$op = isset( $_POST['op'] ) ? sanitize_key( wp_unslash( $_POST['op'] ) ) : '';
-		if ( ! in_array( $op, array( 'status', 'set', 'delete', 'test', 'sendmenu' ), true ) ) {
+		if ( ! in_array( $op, array( 'status', 'set', 'delete', 'test', 'sendmenu', 'testcomment' ), true ) ) {
 			wp_send_json_error( __( 'درخواست نامعتبر است.', 'resanyar' ) );
+		}
+
+		if ( 'testcomment' === $op ) {
+			$bot   = Resanyar_Plugin::instance()->bot;
+			$rows  = ( $bot && $bot->comments )
+				? $bot->comments->test_notification()
+				: array(
+					array(
+						'name'    => __( 'تست اطلاع‌رسانی دیدگاه', 'resanyar' ),
+						'success' => false,
+						'message' => __( 'ماژول دیدگاه‌ها در دسترس نیست.', 'resanyar' ),
+					),
+				);
+			wp_send_json_success( array( 'rows' => $rows ) );
 		}
 
 		$api = Resanyar_Bot::configured_api();

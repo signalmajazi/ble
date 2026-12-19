@@ -32,7 +32,7 @@ class Resanyar_Admin {
 				'view'  => 'platforms',
 			),
 			'resanyar-bot'       => array(
-				'title' => __( 'ربات', 'resanyar' ),
+				'title' => __( 'ربات پیام‌رسان', 'resanyar' ),
 				'view'  => 'bot',
 			),
 			'resanyar-template'  => array(

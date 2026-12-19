@@ -87,11 +87,12 @@ class Resanyar_Settings {
 				'webhook_secret'      => '',
 				'publish_enabled'     => 1,
 				'publish_post_type'   => 'post',
+				'publish_taxonomy'    => '',
 				'publish_status'      => 'draft',
 				'publish_categories'  => 12,
 				'comments_enabled'    => 0,
 				'comments_mode'       => 'buttons',
-				'comments_status'     => 'pending',
+				'comments_status'     => 'all',
 				'author'              => 0,
 			),
 			'site_type' => '',
@@ -629,6 +630,14 @@ class Resanyar_Settings {
 			$post_type = 'post';
 		}
 
+		$taxonomy = isset( $input['publish_taxonomy'] ) ? sanitize_key( $input['publish_taxonomy'] ) : '';
+		if ( '' !== $taxonomy ) {
+			$object = taxonomy_exists( $taxonomy ) ? get_taxonomy( $taxonomy ) : null;
+			if ( ! $object || ( empty( $object->public ) && empty( $object->show_ui ) ) ) {
+				$taxonomy = '';
+			}
+		}
+
 		$status = isset( $input['publish_status'] ) ? sanitize_key( $input['publish_status'] ) : 'draft';
 		if ( ! in_array( $status, array( 'draft', 'publish', 'pending' ), true ) ) {
 			$status = 'draft';
@@ -639,9 +648,9 @@ class Resanyar_Settings {
 			$mode = 'buttons';
 		}
 
-		$comment_status = isset( $input['comments_status'] ) ? sanitize_key( $input['comments_status'] ) : 'pending';
+		$comment_status = isset( $input['comments_status'] ) ? sanitize_key( $input['comments_status'] ) : 'all';
 		if ( ! in_array( $comment_status, array( 'pending', 'all' ), true ) ) {
-			$comment_status = 'pending';
+			$comment_status = 'all';
 		}
 
 		$categories = isset( $input['publish_categories'] ) ? absint( $input['publish_categories'] ) : 12;
@@ -663,6 +672,7 @@ class Resanyar_Settings {
 			'webhook_secret'     => $secret,
 			'publish_enabled'    => empty( $input['publish_enabled'] ) ? 0 : 1,
 			'publish_post_type'  => $post_type,
+			'publish_taxonomy'   => $taxonomy,
 			'publish_status'     => $status,
 			'publish_categories' => $categories,
 			'comments_enabled'   => empty( $input['comments_enabled'] ) ? 0 : 1,

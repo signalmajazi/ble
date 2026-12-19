@@ -70,6 +70,56 @@ class Resanyar_Bot_Publish {
 	}
 
 	/**
+	 * Taxonomy used for the category buttons: the taxonomy chosen in the
+	 * settings when it belongs to the selected post type, otherwise the
+	 * primary public taxonomy of that post type. This makes the bot show the
+	 * categories of a custom post type (e.g. a blog or movie type) instead of
+	 * always showing the default post categories.
+	 *
+	 * @return string Taxonomy name or empty string.
+	 */
+	protected function taxonomy() {
+		$post_type  = $this->post_type();
+		$taxonomies = get_object_taxonomies( $post_type, 'names' );
+		if ( empty( $taxonomies ) ) {
+			return '';
+		}
+
+		$saved = sanitize_key( (string) Resanyar_Settings::get_bot( 'publish_taxonomy', '' ) );
+		if ( '' !== $saved && in_array( $saved, $taxonomies, true ) && taxonomy_exists( $saved ) ) {
+			return $saved;
+		}
+
+		// Prefer a taxonomy that belongs only to this post type (for example
+		// the category taxonomy of a custom "blog" or "movie" post type).
+		foreach ( $taxonomies as $taxonomy ) {
+			$object = get_taxonomy( $taxonomy );
+			if ( ! $object || ( empty( $object->public ) && empty( $object->show_ui ) ) ) {
+				continue;
+			}
+			$types = array_values( (array) $object->object_type );
+			if ( array( $post_type ) === $types ) {
+				return $taxonomy;
+			}
+		}
+
+		foreach ( array( 'category', 'post_tag' ) as $preferred ) {
+			if ( in_array( $preferred, $taxonomies, true ) && taxonomy_exists( $preferred ) ) {
+				return $preferred;
+			}
+		}
+
+		foreach ( $taxonomies as $taxonomy ) {
+			$object = get_taxonomy( $taxonomy );
+			if ( $object && ( ! empty( $object->public ) || ! empty( $object->show_ui ) ) ) {
+				return $taxonomy;
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * Start a new publish flow from a text message.
 	 *
 	 * @param Resanyar_Bot_Api $api      Bot API.
@@ -113,12 +163,14 @@ class Resanyar_Bot_Publish {
 	 * @return array
 	 */
 	protected function category_keyboard() {
-		$rows = array();
+		$rows     = array();
+		$taxonomy = $this->taxonomy();
 
-		if ( taxonomy_exists( 'category' ) ) {
+		if ( '' !== $taxonomy && taxonomy_exists( $taxonomy ) ) {
 			$limit = max( 1, min( self::MAX_CATEGORIES, (int) Resanyar_Settings::get_bot( 'publish_categories', 12 ) ) );
-			$terms = get_categories(
+			$terms = get_terms(
 				array(
+					'taxonomy'   => $taxonomy,
 					'hide_empty' => false,
 					'number'     => $limit,
 					'orderby'    => 'count',
@@ -126,7 +178,7 @@ class Resanyar_Bot_Publish {
 				)
 			);
 
-			foreach ( (array) $terms as $term ) {
+			foreach ( is_wp_error( $terms ) ? array() : (array) $terms as $term ) {
 				if ( ! $term instanceof WP_Term ) {
 					continue;
 				}
@@ -226,11 +278,12 @@ class Resanyar_Bot_Publish {
 	 * @return string
 	 */
 	protected function category_label( $term_id ) {
-		$term_id = absint( $term_id );
-		if ( ! $term_id || ! taxonomy_exists( 'category' ) ) {
+		$term_id  = absint( $term_id );
+		$taxonomy = $this->taxonomy();
+		if ( ! $term_id || '' === $taxonomy || ! taxonomy_exists( $taxonomy ) ) {
 			return __( 'بدون دسته', 'resanyar' );
 		}
-		$term = get_term( $term_id, 'category' );
+		$term = get_term( $term_id, $taxonomy );
 		if ( ! $term instanceof WP_Term ) {
 			return __( 'بدون دسته', 'resanyar' );
 		}
@@ -420,10 +473,11 @@ class Resanyar_Bot_Publish {
 		}
 
 		if ( 0 === strpos( $action, 'cat:' ) ) {
-			$term_id = absint( substr( $action, 4 ) );
-			$cat     = 0;
-			if ( $term_id > 0 && taxonomy_exists( 'category' ) ) {
-				$term = get_term( $term_id, 'category' );
+			$term_id  = absint( substr( $action, 4 ) );
+			$cat      = 0;
+			$taxonomy = $this->taxonomy();
+			if ( $term_id > 0 && '' !== $taxonomy && taxonomy_exists( $taxonomy ) ) {
+				$term = get_term( $term_id, $taxonomy );
 				if ( $term instanceof WP_Term ) {
 					$cat = (int) $term->term_id;
 				}
@@ -484,10 +538,8 @@ class Resanyar_Bot_Publish {
 			'post_author'  => $author,
 		);
 
-		$cat = isset( $state['cat'] ) ? absint( $state['cat'] ) : 0;
-		if ( $cat && taxonomy_exists( 'category' ) && is_object_in_taxonomy( $post_type, 'category' ) ) {
-			$postarr['post_category'] = array( $cat );
-		}
+		$cat      = isset( $state['cat'] ) ? absint( $state['cat'] ) : 0;
+		$taxonomy = $this->taxonomy();
 
 		$post_id = wp_insert_post( $postarr, true );
 		if ( is_wp_error( $post_id ) ) {
@@ -501,6 +553,10 @@ class Resanyar_Bot_Publish {
 				)
 			);
 			return;
+		}
+
+		if ( $cat && '' !== $taxonomy && taxonomy_exists( $taxonomy ) && is_object_in_taxonomy( $post_type, $taxonomy ) ) {
+			wp_set_object_terms( $post_id, array( $cat ), $taxonomy );
 		}
 
 		$image = isset( $state['image'] ) ? (int) $state['image'] : 0;

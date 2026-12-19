@@ -32,10 +32,21 @@ $has_token         = ! empty( $platform_config['token'] );
 $post_types = get_post_types( array( 'public' => true ), 'objects' );
 unset( $post_types['attachment'] );
 
-$publish_type   = isset( $bot['publish_post_type'] ) ? sanitize_key( (string) $bot['publish_post_type'] ) : 'post';
-$publish_status = isset( $bot['publish_status'] ) ? sanitize_key( (string) $bot['publish_status'] ) : 'draft';
-$comments_mode  = isset( $bot['comments_mode'] ) ? sanitize_key( (string) $bot['comments_mode'] ) : 'buttons';
-$comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot['comments_status'] ) : 'pending';
+$publish_type     = isset( $bot['publish_post_type'] ) ? sanitize_key( (string) $bot['publish_post_type'] ) : 'post';
+$publish_taxonomy = isset( $bot['publish_taxonomy'] ) ? sanitize_key( (string) $bot['publish_taxonomy'] ) : '';
+$publish_status   = isset( $bot['publish_status'] ) ? sanitize_key( (string) $bot['publish_status'] ) : 'draft';
+$comments_mode    = isset( $bot['comments_mode'] ) ? sanitize_key( (string) $bot['comments_mode'] ) : 'buttons';
+$comments_state   = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot['comments_status'] ) : 'all';
+$taxonomies       = array();
+$skip_taxonomies  = array( 'nav_menu', 'link_category', 'post_format', 'wp_theme', 'wp_template_part_area', 'wp_pattern_category' );
+foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy_object ) {
+	if ( in_array( $taxonomy_object->name, $skip_taxonomies, true ) ) {
+		continue;
+	}
+	if ( ! empty( $taxonomy_object->public ) || ! empty( $taxonomy_object->show_ui ) ) {
+		$taxonomies[] = $taxonomy_object;
+	}
+}
 ?>
 <div class="rsn-page">
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="rsn-form">
@@ -203,6 +214,9 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 				<button type="button" class="rsn-btn rsn-btn--ghost" data-rsn-bot-op="sendmenu">
 					<?php esc_html_e( 'ارسال منوی دکمه‌ای به چت', 'resanyar' ); ?>
 				</button>
+				<button type="button" class="rsn-btn rsn-btn--ghost" data-rsn-bot-op="testcomment">
+					<?php esc_html_e( 'تست اطلاع‌رسانی دیدگاه', 'resanyar' ); ?>
+				</button>
 				<button type="button" class="rsn-btn rsn-btn--ghost" data-rsn-bot-op="status">
 					<?php esc_html_e( 'بررسی وضعیت', 'resanyar' ); ?>
 				</button>
@@ -212,6 +226,7 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 			</div>
 			<div class="rsn-connection-results" data-rsn-bot-output hidden></div>
 			<p class="rsn-help"><?php esc_html_e( '«ارسال منوی دکمه‌ای به چت» پیام منوی اصلی ربات را همراه دکمه‌ها به اولین شناسهٔ مجاز (گفت‌وگو یا کاربر) می‌فرستد تا دکمه‌ها را همان‌جا ببینید و امتحان کنید. اگر ربات هنوز در فهرست مجاز نیست، در چت ربات /start بفرستید تا شناسهٔ خودتان را نشان دهد.', 'resanyar' ); ?></p>
+			<p class="rsn-help"><?php esc_html_e( '«تست اطلاع‌رسانی دیدگاه» وضعیت فعال‌بودن ربات، تیک اطلاع‌رسانی دیدگاه‌ها، پلتفرم و توکن، فیلتر دیدگاه‌ها و فهرست دریافت‌کنندگان را نشان می‌دهد و یک پیام آزمایشی به همهٔ آن‌ها می‌فرستد تا علت نیامدن دیدگاه‌ها مشخص شود. خطای ارسال در صفحهٔ «گزارش‌ها» هم ثبت می‌شود.', 'resanyar' ); ?></p>
 		</section>
 
 		<div class="rsn-grid rsn-grid--two">
@@ -237,6 +252,20 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 							</option>
 						<?php endforeach; ?>
 					</select>
+					<p class="rsn-help"><?php esc_html_e( 'دکمه‌های دسته‌بندی در ربات از تاکسونومی همین نوع محتوا خوانده می‌شوند؛ مثلاً برای وبلاگ، دسته‌های وبلاگ نمایش داده می‌شوند نه دسته‌های نوشته‌ها.', 'resanyar' ); ?></p>
+				</div>
+
+				<div class="rsn-field">
+					<label for="rsn-bot-taxonomy"><?php esc_html_e( 'دسته‌بندی (تاکسونومی) دکمه‌های ربات', 'resanyar' ); ?></label>
+					<select id="rsn-bot-taxonomy" name="resanyar[publish_taxonomy]">
+						<option value="" <?php selected( $publish_taxonomy, '' ); ?>><?php esc_html_e( 'خودکار (تاکسونومی اصلی همین نوع محتوا)', 'resanyar' ); ?></option>
+						<?php foreach ( $taxonomies as $taxonomy ) : ?>
+							<option value="<?php echo esc_attr( $taxonomy->name ); ?>" <?php selected( $publish_taxonomy, $taxonomy->name ); ?>>
+								<?php echo esc_html( $taxonomy->labels->singular_name ); ?> (<?php echo esc_html( $taxonomy->name ); ?>)
+							</option>
+						<?php endforeach; ?>
+					</select>
+					<p class="rsn-help"><?php esc_html_e( 'اگر نوع محتوای ساخته‌شده را عوض کردید و تاکسونومی آن نوع فرق دارد، گزینهٔ «خودکار» را نگه دارید یا تاکسونومی همان نوع را انتخاب کنید.', 'resanyar' ); ?></p>
 				</div>
 
 				<div class="rsn-field">
@@ -288,7 +317,7 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 					<input type="checkbox" name="resanyar[comments_enabled]" value="1" <?php checked( ! empty( $bot['comments_enabled'] ) ); ?> />
 					<span>
 						<strong><?php esc_html_e( 'فعال‌کردن اطلاع‌رسانی دیدگاه‌ها', 'resanyar' ); ?></strong>
-						<small><?php esc_html_e( 'دیدگاه‌های جدید به گفت‌وگوهای مجاز فرستاده می‌شوند. دیدگاه‌های خود مدیر، نوشته‌های خود ربات و اسپم‌ها نادیده گرفته می‌شوند.', 'resanyar' ); ?></small>
+						<small><?php esc_html_e( 'دیدگاه‌های جدید به گفت‌وگوهای مجاز و چت خصوصی کاربران مجاز فرستاده می‌شوند. اسپم‌ها، دیدگاه‌های حذف‌شده و پاسخ‌هایی که خود ربات ثبت می‌کند نادیده گرفته می‌شوند.', 'resanyar' ); ?></small>
 					</span>
 				</label>
 
@@ -303,12 +332,13 @@ $comments_state = isset( $bot['comments_status'] ) ? sanitize_key( (string) $bot
 				<div class="rsn-field">
 					<label for="rsn-bot-cstatus"><?php esc_html_e( 'دیدگاه‌های قابل اطلاع‌رسانی', 'resanyar' ); ?></label>
 					<select id="rsn-bot-cstatus" name="resanyar[comments_status]">
-						<option value="pending" <?php selected( $comments_state, 'pending' ); ?>><?php esc_html_e( 'فقط دیدگاه‌های در انتظار تأیید', 'resanyar' ); ?></option>
 						<option value="all" <?php selected( $comments_state, 'all' ); ?>><?php esc_html_e( 'همهٔ دیدگاه‌های جدید (تأییدشده و در انتظار)', 'resanyar' ); ?></option>
+						<option value="pending" <?php selected( $comments_state, 'pending' ); ?>><?php esc_html_e( 'فقط دیدگاه‌های در انتظار تأیید', 'resanyar' ); ?></option>
 					</select>
+					<p class="rsn-help"><?php esc_html_e( 'اگر سایت شما دیدگاه‌ها را خودکار تأیید می‌کند، گزینهٔ «همهٔ دیدگاه‌های جدید» را انتخاب کنید تا آن‌ها هم به ربات بیایند.', 'resanyar' ); ?></p>
 				</div>
 
-				<p class="rsn-help"><?php esc_html_e( 'برای دریافت پیام‌ها، ربات باید در گفت‌وگوی مجاز عضو یا ادمین باشد و پلتفرم ربات نیز توکن داشته باشد.', 'resanyar' ); ?></p>
+				<p class="rsn-help"><?php esc_html_e( 'دیدگاه‌های جدید به گفت‌وگوهای مجاز و همچنین به چت خصوصی کاربران مجاز فرستاده می‌شوند؛ اگر هر دو خالی باشند، از کانال‌های پلتفرم ربات استفاده می‌شود. ربات باید در آن گفت‌وگو یا کانال عضو/ادمین باشد و یک‌بار در چت آن /start زده باشید.', 'resanyar' ); ?></p>
 			</section>
 		</div>
 
