@@ -49,6 +49,11 @@ final class Resanyar_Plugin {
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_action( 'admin_init', array( 'Resanyar_Stats', 'maybe_install' ) );
 
+		// Keep the settings cache fresh when the option is changed elsewhere.
+		add_action( 'update_option_' . Resanyar_Settings::OPTION, array( 'Resanyar_Settings', 'flush_cache' ) );
+		add_action( 'add_option_' . Resanyar_Settings::OPTION, array( 'Resanyar_Settings', 'flush_cache' ) );
+		add_action( 'delete_option_' . Resanyar_Settings::OPTION, array( 'Resanyar_Settings', 'flush_cache' ) );
+
 		// Automatic sending.
 		add_action( 'transition_post_status', array( $this, 'on_transition_post_status' ), 20, 3 );
 		add_action( 'post_updated', array( $this, 'on_post_updated' ), 20, 3 );

@@ -141,23 +141,35 @@ class Resanyar_Admin {
 			true
 		);
 
+		$site_types = array();
+		foreach ( Resanyar_Template::site_types() as $type => $info ) {
+			$site_types[ $type ] = array(
+				'label'   => $info['label'],
+				'default' => $info['default'],
+			);
+		}
+
 		wp_localize_script(
 			'resanyar-admin',
 			'ResanyarData',
 			array(
-				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-				'nonce'   => wp_create_nonce( Resanyar_Ajax::NONCE ),
-				'postId'  => $is_editor && ! empty( $_GET['post'] ) ? absint( $_GET['post'] ) : 0, // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-				'i18n'    => array(
-					'sending'      => __( 'در حال ارسال…', 'resanyar' ),
-					'send'         => __( 'ارسال', 'resanyar' ),
-					'sendAll'      => __( 'ارسال به همهٔ کانال‌ها', 'resanyar' ),
-					'working'      => __( 'در حال انجام…', 'resanyar' ),
-					'networkError' => __( 'ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.', 'resanyar' ),
-					'selectPost'   => __( 'برای پیش‌نمایش، یک مطلب جست‌وجو و انتخاب کنید.', 'resanyar' ),
-					'noResults'    => __( 'مطلبی یافت نشد.', 'resanyar' ),
-					'confirmClear' => __( 'این مورد برای همیشه حذف می‌شود. ادامه می‌دهید؟', 'resanyar' ),
-					'copied'       => __( 'کپی شد', 'resanyar' ),
+				'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
+				'nonce'     => wp_create_nonce( Resanyar_Ajax::NONCE ),
+				'postId'    => $is_editor && ! empty( $_GET['post'] ) ? absint( $_GET['post'] ) : 0, // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'siteType'        => Resanyar_Settings::site_type(),
+				'siteTypes'       => $site_types,
+				'i18n'            => array(
+					'sending'         => __( 'در حال ارسال…', 'resanyar' ),
+					'send'            => __( 'ارسال', 'resanyar' ),
+					'sendAll'         => __( 'ارسال به همهٔ کانال‌ها', 'resanyar' ),
+					'working'         => __( 'در حال انجام…', 'resanyar' ),
+					'networkError'    => __( 'ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.', 'resanyar' ),
+					'selectPost'      => __( 'برای پیش‌نمایش، یک مطلب جست‌وجو و انتخاب کنید.', 'resanyar' ),
+					'noResults'       => __( 'مطلبی یافت نشد.', 'resanyar' ),
+					'confirmClear'    => __( 'این مورد برای همیشه حذف می‌شود. ادامه می‌دهید؟', 'resanyar' ),
+					'copied'          => __( 'کپی شد', 'resanyar' ),
+					'defaultTemplate' => __( 'قالب پیش‌فرض', 'resanyar' ),
+					'customTemplate'  => __( 'قالب سفارشی', 'resanyar' ),
 				),
 			)
 		);
@@ -314,9 +326,12 @@ class Resanyar_Admin {
 		$clean = Resanyar_Settings::sanitize_template( $input );
 
 		$all              = Resanyar_Settings::all();
-		$all['template']  = $clean['template'];
+		$all['site_type'] = $clean['site_type'];
+		$all['templates'] = $clean['templates'];
 		$all['fields']    = $clean['fields'];
+		unset( $all['template'] );
 		update_option( Resanyar_Settings::OPTION, $all );
+		Resanyar_Settings::flush_cache();
 
 		$this->redirect( 'resanyar-template', 'saved' );
 	}

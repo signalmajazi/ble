@@ -26,7 +26,6 @@ $focus     = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] 
 				<h2 class="rsn-page__title"><?php esc_html_e( 'پلتفرم‌ها', 'resanyar' ); ?></h2>
 				<p class="rsn-page__lead"><?php esc_html_e( 'هر پیام‌رسانی که می‌خواهید مطالب به آن ارسال شود را فعال و تنظیم کنید. تأخیر ارسال به شما اجازه می‌دهد ارسال هر پلتفرم را کمی با فاصله انجام دهید.', 'resanyar' ); ?></p>
 			</div>
-			<button type="submit" class="rsn-btn rsn-btn--primary"><?php esc_html_e( 'ذخیرهٔ تغییرات', 'resanyar' ); ?></button>
 		</div>
 
 		<div class="rsn-platform-grid">

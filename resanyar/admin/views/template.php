@@ -13,8 +13,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$template = isset( $settings['template'] ) ? $settings['template'] : '';
-$fields   = isset( $settings['fields'] ) ? $settings['fields'] : array();
+$site_types      = Resanyar_Template::site_types();
+$detected_type   = Resanyar_Template::detect_site_type();
+$current_type    = Resanyar_Settings::site_type();
+$templates       = Resanyar_Settings::templates();
+$fields          = isset( $settings['fields'] ) ? $settings['fields'] : array();
+$placeholders    = Resanyar_Template::placeholders();
+$current_default = Resanyar_Template::default_template( $current_type );
+$is_default      = isset( $templates[ $current_type ] ) && trim( $templates[ $current_type ] ) === trim( $current_default );
 
 $field_sources = array(
 	'title'       => array(
@@ -47,10 +53,43 @@ $field_labels = array(
 		<div class="rsn-page__head">
 			<div>
 				<h2 class="rsn-page__title"><?php esc_html_e( 'قالب پیام و فیلدها', 'resanyar' ); ?></h2>
-				<p class="rsn-page__lead"><?php esc_html_e( 'مشخص کنید عنوان، توضیحات و تصویر هر مطلب از کجا خوانده شود و پیام نهایی با چه قالبی ساخته شود. این تنظیمات برای همهٔ انواع محتوا (خبر، فیلم، وبلاگ و…) کار می‌کند.', 'resanyar' ); ?></p>
+				<p class="rsn-page__lead"><?php esc_html_e( 'نوع سایت خود را انتخاب کنید تا قالب مخصوص همان نوع (خبری، فیلم، فروشگاهی یا وبلاگ) بارگذاری شود. هر نوع سایت قالب جداگانهٔ خود را دارد و می‌توانید آن را دلخواه تغییر دهید.', 'resanyar' ); ?></p>
 			</div>
-			<button type="submit" class="rsn-btn rsn-btn--primary"><?php esc_html_e( 'ذخیرهٔ تغییرات', 'resanyar' ); ?></button>
 		</div>
+
+		<section class="rsn-card rsn-site-card">
+			<header class="rsn-card__head">
+				<h3><?php esc_html_e( 'نوع سایت', 'resanyar' ); ?></h3>
+				<span class="rsn-pill rsn-pill--ok">
+					<?php
+					printf(
+						/* translators: %s: detected site type label. */
+						esc_html__( 'تشخیص خودکار: %s', 'resanyar' ),
+						esc_html( Resanyar_Template::site_type_label( $detected_type ) )
+					);
+					?>
+				</span>
+			</header>
+			<p class="rsn-help"><?php esc_html_e( 'نوع سایت از روی افزونه‌ها و نوع‌های محتوای فعال سایت حدس زده می‌شود؛ اگر درست نیست، نوع درست را انتخاب کنید. با انتخاب هر نوع، قالب اختصاصی همان نوع نمایش داده می‌شود و قالب‌های دیگر حفظ می‌شوند.', 'resanyar' ); ?></p>
+
+			<div class="rsn-check-grid rsn-site-types">
+				<?php foreach ( $site_types as $type => $info ) : ?>
+					<label class="rsn-check rsn-check--card<?php echo $type === $current_type ? ' is-checked' : ''; ?>">
+						<input
+							type="radio"
+							name="resanyar[site_type]"
+							value="<?php echo esc_attr( $type ); ?>"
+							<?php checked( $current_type, $type ); ?>
+							data-site-type-input
+						/>
+						<span>
+							<strong><?php echo esc_html( $info['label'] ); ?></strong>
+							<small><?php echo esc_html( $info['description'] ); ?></small>
+						</span>
+					</label>
+				<?php endforeach; ?>
+			</div>
+		</section>
 
 		<div class="rsn-grid rsn-grid--template">
 			<div class="rsn-stack">
@@ -98,12 +137,18 @@ $field_labels = array(
 
 				<section class="rsn-card">
 					<header class="rsn-card__head">
-						<h3><?php esc_html_e( 'متن قالب', 'resanyar' ); ?></h3>
+						<h3>
+							<?php esc_html_e( 'متن قالب', 'resanyar' ); ?>
+							<span class="rsn-type-badge" data-template-type-label><?php echo esc_html( Resanyar_Template::site_type_label( $current_type ) ); ?></span>
+						</h3>
+						<span class="rsn-pill <?php echo $is_default ? 'rsn-pill--off' : 'rsn-pill--ok'; ?>" data-template-state>
+							<?php echo $is_default ? esc_html__( 'قالب پیش‌فرض', 'resanyar' ) : esc_html__( 'قالب سفارشی', 'resanyar' ); ?>
+						</span>
 					</header>
 
 					<div class="rsn-placeholders">
 						<span class="rsn-placeholders__label"><?php esc_html_e( 'برای درج، روی جای‌نگهدار کلیک کنید:', 'resanyar' ); ?></span>
-						<?php foreach ( Resanyar_Template::placeholders() as $token => $description ) : ?>
+						<?php foreach ( $placeholders as $token => $description ) : ?>
 							<button
 								type="button"
 								class="rsn-chip"
@@ -115,12 +160,30 @@ $field_labels = array(
 
 					<textarea
 						class="rsn-template-editor"
-						name="resanyar[template]"
 						id="rsn-template"
+						name="resanyar[templates][<?php echo esc_attr( $current_type ); ?>]"
 						rows="12"
 						spellcheck="false"
 						dir="auto"
-					><?php echo esc_textarea( $template ); ?></textarea>
+						data-template-editor
+					><?php echo esc_textarea( isset( $templates[ $current_type ] ) ? $templates[ $current_type ] : $current_default ); ?></textarea>
+
+					<?php foreach ( $site_types as $type => $info ) : ?>
+						<input
+							type="hidden"
+							name="resanyar[templates][<?php echo esc_attr( $type ); ?>]"
+							value="<?php echo esc_attr( isset( $templates[ $type ] ) ? $templates[ $type ] : $info['default'] ); ?>"
+							data-template-store="<?php echo esc_attr( $type ); ?>"
+							<?php disabled( $type, $current_type ); ?>
+						/>
+					<?php endforeach; ?>
+
+					<div class="rsn-template-actions">
+						<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--sm" data-template-reset>
+							<?php esc_html_e( 'بازگردانی به قالب پیش‌فرض این نوع', 'resanyar' ); ?>
+						</button>
+					</div>
+
 					<p class="rsn-help"><?php esc_html_e( 'پیام‌ها به‌صورت متن ساده ارسال می‌شوند؛ نیازی به کدهای چیدمان نیست. طول هر پیام به‌صورت خودکار با محدودیت هر پیام‌رسان هماهنگ می‌شود.', 'resanyar' ); ?></p>
 				</section>
 			</div>
@@ -166,7 +229,7 @@ $field_labels = array(
 						<h3><?php esc_html_e( 'راهنمای جای‌نگهدارها', 'resanyar' ); ?></h3>
 					</header>
 					<ul class="rsn-placeholder-guide">
-						<?php foreach ( Resanyar_Template::placeholders() as $token => $description ) : ?>
+						<?php foreach ( $placeholders as $token => $description ) : ?>
 							<li>
 								<code><?php echo esc_html( $token ); ?></code>
 								<span><?php echo esc_html( $description ); ?></span>

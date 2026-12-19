@@ -48,6 +48,11 @@ class Resanyar_Settings {
 		$platforms['telegram']['proxy_enabled'] = 0;
 		$platforms['telegram']['proxy_url']     = '';
 
+		$templates = array();
+		foreach ( Resanyar_Template::site_types() as $type => $info ) {
+			$templates[ $type ] = $info['default'];
+		}
+
 		return array(
 			'general'   => array(
 				'post_types'      => array( 'post' ),
@@ -56,6 +61,8 @@ class Resanyar_Settings {
 				'max_description' => 600,
 				'debug_mode'      => 0,
 			),
+			'site_type' => '',
+			'templates' => $templates,
 			'fields'    => array(
 				'title'       => array(
 					'source'   => 'post_title',
@@ -70,9 +77,24 @@ class Resanyar_Settings {
 					'meta_key' => '',
 				),
 			),
-			'template'  => "{title}\n\n{description}\n\n🔗 {link}\n\n{footer}",
 			'platforms' => $platforms,
 		);
+	}
+
+	/**
+	 * Cached settings for the current request.
+	 *
+	 * @var array|null
+	 */
+	private static $cache = null;
+
+	/**
+	 * Clear the in-request cache.
+	 *
+	 * @return void
+	 */
+	public static function flush_cache() {
+		self::$cache = null;
 	}
 
 	/**
@@ -81,12 +103,27 @@ class Resanyar_Settings {
 	 * @return array
 	 */
 	public static function all() {
+		if ( null !== self::$cache ) {
+			return self::$cache;
+		}
+
 		$saved = get_option( self::OPTION, array() );
 		if ( ! is_array( $saved ) ) {
 			$saved = array();
 		}
 
-		return self::merge( self::defaults(), $saved );
+		$settings = self::merge( self::defaults(), $saved );
+
+		// Migrate the single template stored by versions before 1.1.0.
+		if ( empty( $saved['templates'] ) && ! empty( $saved['template'] ) && is_string( $saved['template'] ) ) {
+			$legacy_type = isset( $saved['site_type'] ) ? (string) $saved['site_type'] : '';
+			$legacy_type = self::resolve_site_type( $legacy_type );
+			$settings['templates'][ $legacy_type ] = $saved['template'];
+		}
+
+		self::$cache = $settings;
+
+		return self::$cache;
 	}
 
 	/**
@@ -171,13 +208,58 @@ class Resanyar_Settings {
 	}
 
 	/**
-	 * Get the caption template.
+	 * Resolve a site type key, falling back to the automatically detected type.
+	 *
+	 * @param string $type Stored site type key.
+	 * @return string
+	 */
+	public static function resolve_site_type( $type = '' ) {
+		$type = sanitize_key( (string) $type );
+		if ( Resanyar_Template::is_site_type( $type ) ) {
+			return $type;
+		}
+
+		return Resanyar_Template::detect_site_type();
+	}
+
+	/**
+	 * Active site type (news|movie|shop|blog).
 	 *
 	 * @return string
 	 */
-	public static function template() {
+	public static function site_type() {
 		$all = self::all();
-		return (string) $all['template'];
+		return self::resolve_site_type( isset( $all['site_type'] ) ? $all['site_type'] : '' );
+	}
+
+	/**
+	 * All site-type templates, with defaults filled in for empty values.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function templates() {
+		$all       = self::all();
+		$templates = array();
+
+		foreach ( Resanyar_Template::site_types() as $type => $info ) {
+			$value              = isset( $all['templates'][ $type ] ) ? (string) $all['templates'][ $type ] : '';
+			$templates[ $type ] = '' !== trim( $value ) ? $value : $info['default'];
+		}
+
+		return $templates;
+	}
+
+	/**
+	 * Get the caption template.
+	 *
+	 * @param string|null $type Optional site type; defaults to the active one.
+	 * @return string
+	 */
+	public static function template( $type = null ) {
+		$type      = null === $type ? self::site_type() : self::resolve_site_type( $type );
+		$templates = self::templates();
+
+		return isset( $templates[ $type ] ) ? $templates[ $type ] : Resanyar_Template::default_template( $type );
 	}
 
 	/**
@@ -218,6 +300,7 @@ class Resanyar_Settings {
 		$all              = self::all();
 		$all[ $section ]  = $value;
 		update_option( self::OPTION, $all );
+		self::flush_cache();
 	}
 
 	/**
@@ -319,14 +402,24 @@ class Resanyar_Settings {
 			);
 		}
 
-		$template = isset( $input['template'] ) ? sanitize_textarea_field( $input['template'] ) : '';
-		if ( '' === trim( $template ) ) {
-			$template = self::defaults()['template'];
+		$site_type = isset( $input['site_type'] ) ? sanitize_key( $input['site_type'] ) : '';
+		$site_type = self::resolve_site_type( $site_type );
+
+		$input_templates = isset( $input['templates'] ) && is_array( $input['templates'] ) ? $input['templates'] : array();
+		$templates       = array();
+
+		foreach ( Resanyar_Template::site_types() as $type => $info ) {
+			$value = isset( $input_templates[ $type ] ) ? sanitize_textarea_field( $input_templates[ $type ] ) : '';
+			if ( '' === trim( $value ) ) {
+				$value = $info['default'];
+			}
+			$templates[ $type ] = $value;
 		}
 
 		return array(
-			'fields'   => $fields,
-			'template' => $template,
+			'site_type' => $site_type,
+			'templates' => $templates,
+			'fields'    => $fields,
 		);
 	}
 }

@@ -160,6 +160,29 @@
 	}
 
 	/* ---------------------------------------------------------------
+	 * Checkboxes & radios
+	 * ------------------------------------------------------------- */
+	function initChecks() {
+		function sync(input) {
+			var label = input.closest('.rsn-check');
+			if (label) {
+				label.classList.toggle('is-checked', input.checked);
+			}
+		}
+
+		$all('.rsn-check input[type="checkbox"], .rsn-check input[type="radio"]').forEach(function (input) {
+			sync(input);
+			input.addEventListener('change', function () {
+				if (input.type === 'radio' && input.name) {
+					$all('input[type="radio"][name="' + input.name.replace(/"/g, '\\"') + '"]').forEach(sync);
+				} else {
+					sync(input);
+				}
+			});
+		});
+	}
+
+	/* ---------------------------------------------------------------
 	 * Platform settings
 	 * ------------------------------------------------------------- */
 	function initPlatforms() {
@@ -202,6 +225,106 @@
 		var searchResults = $('[data-preview-results]');
 		var previewBtn = $('[data-preview-run]');
 
+		// Per-site-type templates.
+		var stores = {};
+		$all('[data-template-store]', form).forEach(function (input) {
+			stores[input.getAttribute('data-template-store')] = input;
+		});
+
+		var siteTypes = data.siteTypes || {};
+		var currentType = data.siteType || '';
+		if (!siteTypes[currentType]) {
+			var typeKeys = Object.keys(siteTypes);
+			currentType = typeKeys.length ? typeKeys[0] : '';
+		}
+
+		var typeLabel = $('[data-template-type-label]', form);
+		var statePill = $('[data-template-state]', form);
+		var resetBtn = $('[data-template-reset]', form);
+
+		function defaultFor(type) {
+			return siteTypes[type] && siteTypes[type].default ? siteTypes[type].default : '';
+		}
+
+		function storeCurrent() {
+			if (textarea && stores[currentType]) {
+				stores[currentType].value = textarea.value;
+			}
+		}
+
+		function syncTextareaField() {
+			if (textarea) {
+				textarea.name = 'resanyar[templates][' + currentType + ']';
+			}
+			Object.keys(stores).forEach(function (type) {
+				stores[type].disabled = type === currentType;
+			});
+		}
+
+		function refreshTypeUi() {
+			if (typeLabel) {
+				typeLabel.textContent = (siteTypes[currentType] && siteTypes[currentType].label) || '';
+			}
+			if (statePill && textarea) {
+				var isDefault = textarea.value.trim() === defaultFor(currentType).trim();
+				statePill.textContent = isDefault
+					? (i18n.defaultTemplate || 'قالب پیش‌فرض')
+					: (i18n.customTemplate || 'قالب سفارشی');
+				statePill.classList.toggle('rsn-pill--off', isDefault);
+				statePill.classList.toggle('rsn-pill--ok', !isDefault);
+			}
+		}
+
+		function selectType(type) {
+			if (!type || type === currentType || !siteTypes[type]) {
+				return;
+			}
+			storeCurrent();
+			currentType = type;
+			var next = stores[type] ? stores[type].value : '';
+			if (!next || !next.trim()) {
+				next = defaultFor(type);
+			}
+			if (textarea) {
+				textarea.value = next;
+			}
+			syncTextareaField();
+			refreshTypeUi();
+			if (previewPostInput && previewPostInput.value) {
+				runPreview();
+			}
+		}
+
+		$all('[data-site-type-input]', form).forEach(function (radio) {
+			radio.addEventListener('change', function () {
+				if (radio.checked) {
+					selectType(radio.value);
+				}
+			});
+		});
+
+		if (textarea) {
+			textarea.addEventListener('input', function () {
+				storeCurrent();
+				refreshTypeUi();
+			});
+		}
+
+		if (resetBtn && textarea) {
+			resetBtn.addEventListener('click', function () {
+				textarea.value = defaultFor(currentType);
+				storeCurrent();
+				refreshTypeUi();
+				textarea.focus();
+			});
+		}
+
+		if (form) {
+			form.addEventListener('submit', storeCurrent);
+		}
+		syncTextareaField();
+		refreshTypeUi();
+
 		// Show / hide meta key input based on selected source.
 		function syncMetaRows() {
 			$all('[data-source-select]').forEach(function (select) {
@@ -231,6 +354,7 @@
 				textarea.value = value.slice(0, start) + token + value.slice(end);
 				textarea.selectionStart = textarea.selectionEnd = start + token.length;
 				textarea.focus();
+				textarea.dispatchEvent(new Event('input', { bubbles: true }));
 			});
 		});
 
@@ -516,6 +640,7 @@
 
 	document.addEventListener('DOMContentLoaded', function () {
 		initMetabox();
+		initChecks();
 		initPlatforms();
 		initTemplate();
 		initTest();
