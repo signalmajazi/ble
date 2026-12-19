@@ -176,8 +176,22 @@ class Resanyar_Ajax {
 			$template = Resanyar_Settings::template();
 		}
 
-		$data            = Resanyar_Fields::collect( $post_id );
-		$data['caption'] = Resanyar_Template::render( $template, $data );
+		$args = array();
+		if ( isset( $_POST['emoji'] ) && is_string( $_POST['emoji'] ) && '' !== $_POST['emoji'] ) {
+			$emoji_input = json_decode( wp_unslash( $_POST['emoji'] ), true );
+			if ( is_array( $emoji_input ) ) {
+				$args['emoji'] = Resanyar_Settings::sanitize_emoji( $emoji_input );
+			}
+		}
+		if ( isset( $_POST['site_type'] ) ) {
+			$site_type = sanitize_key( wp_unslash( $_POST['site_type'] ) );
+			if ( Resanyar_Template::is_site_type( $site_type ) ) {
+				$args['site_type'] = $site_type;
+			}
+		}
+
+		$data            = Resanyar_Fields::collect( $post_id, isset( $args['site_type'] ) ? $args['site_type'] : null );
+		$data['caption'] = Resanyar_Template::render( $template, $data, $args );
 
 		wp_send_json_success(
 			array(

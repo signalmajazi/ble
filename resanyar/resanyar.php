@@ -3,7 +3,7 @@
  * Plugin Name:       رسانیار
  * Plugin URI:        https://github.com/signalmajazi/ble
  * Description:       ارسال خودکار مطالب سایت به پیام‌رسان‌ها؛ ایتا، بله، تلگرام، روبیکا و سروش پلاس. مناسب هر نوع سایت (خبری، فیلم، وبلاگ و فروشگاهی) با قالب پیام و فیلدهای دلخواه.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Author:            signalmajazi
  * Author URI:        https://github.com/signalmajazi
  * License:           GPL-2.0-or-later
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RESANYAR_VERSION', '1.1.0' );
+define( 'RESANYAR_VERSION', '1.2.0' );
 define( 'RESANYAR_FILE', __FILE__ );
 define( 'RESANYAR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'RESANYAR_URL', plugin_dir_url( __FILE__ ) );

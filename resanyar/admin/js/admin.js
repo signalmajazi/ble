@@ -256,8 +256,10 @@
 			if (textarea) {
 				textarea.name = 'resanyar[templates][' + currentType + ']';
 			}
+			// Keep all hidden stores enabled so edits made on another site type
+			// are still submitted when switching types before saving.
 			Object.keys(stores).forEach(function (type) {
-				stores[type].disabled = type === currentType;
+				stores[type].disabled = false;
 			});
 		}
 
@@ -320,7 +322,13 @@
 		}
 
 		if (form) {
-			form.addEventListener('submit', storeCurrent);
+			form.addEventListener('submit', function () {
+				storeCurrent();
+				if (textarea) {
+					// The synced hidden input is the single source submitted for the active type.
+					textarea.removeAttribute('name');
+				}
+			});
 		}
 		syncTextareaField();
 		refreshTypeUi();
@@ -355,6 +363,41 @@
 				textarea.selectionStart = textarea.selectionEnd = start + token.length;
 				textarea.focus();
 				textarea.dispatchEvent(new Event('input', { bubbles: true }));
+			});
+		});
+
+		function collectEmoji() {
+			var map = {};
+			$all('[data-emoji-input]', form).forEach(function (input) {
+				map[input.getAttribute('data-emoji-input')] = input.value.trim();
+			});
+			return map;
+		}
+
+		$all('.rsn-emoji-btn', form).forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				var target = btn.getAttribute('data-emoji-target');
+				var value = btn.getAttribute('data-emoji-value') || '';
+				var input = $('[data-emoji-input="' + target + '"]', form);
+				if (!input) {
+					return;
+				}
+				input.value = value;
+				input.classList.add('is-flash');
+				setTimeout(function () {
+					input.classList.remove('is-flash');
+				}, 300);
+				if (previewPostInput && previewPostInput.value) {
+					runPreview();
+				}
+			});
+		});
+
+		$all('[data-emoji-input]', form).forEach(function (input) {
+			input.addEventListener('change', function () {
+				if (previewPostInput && previewPostInput.value) {
+					runPreview();
+				}
 			});
 		});
 
@@ -425,7 +468,9 @@
 			previewBtn.disabled = true;
 			ajax('resanyar_preview', {
 				post_id: previewPostInput.value,
-				template: textarea ? textarea.value : ''
+				template: textarea ? textarea.value : '',
+				site_type: currentType,
+				emoji: JSON.stringify(collectEmoji())
 			})
 				.then(function (result) {
 					if (!result || !result.success) {

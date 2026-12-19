@@ -58,22 +58,24 @@ class Resanyar_Settings {
 				'post_types'      => array( 'post' ),
 				'send_on_update'  => 0,
 				'footer_text'     => '',
-				'max_description' => 600,
+				'website_url'     => '',
+				'max_description' => 1200,
 				'debug_mode'      => 0,
 			),
 			'site_type' => '',
 			'templates' => $templates,
+			'emoji'     => Resanyar_Template::emoji_defaults(),
 			'fields'    => array(
 				'title'       => array(
-					'source'   => 'post_title',
+					'source'   => 'auto',
 					'meta_key' => '',
 				),
 				'description' => array(
-					'source'   => 'post_excerpt',
+					'source'   => 'auto',
 					'meta_key' => '',
 				),
 				'image'       => array(
-					'source'   => 'featured',
+					'source'   => 'auto',
 					'meta_key' => '',
 				),
 			),
@@ -119,6 +121,13 @@ class Resanyar_Settings {
 			$legacy_type = isset( $saved['site_type'] ) ? (string) $saved['site_type'] : '';
 			$legacy_type = self::resolve_site_type( $legacy_type );
 			$settings['templates'][ $legacy_type ] = $saved['template'];
+		}
+
+		// Upgrade untouched version 1.1 templates to the new ACF-ready defaults.
+		foreach ( Resanyar_Template::legacy_defaults() as $legacy_type => $legacy_template ) {
+			if ( isset( $settings['templates'][ $legacy_type ] ) && trim( (string) $settings['templates'][ $legacy_type ] ) === trim( $legacy_template ) ) {
+				$settings['templates'][ $legacy_type ] = Resanyar_Template::default_template( $legacy_type );
+			}
 		}
 
 		self::$cache = $settings;
@@ -223,13 +232,25 @@ class Resanyar_Settings {
 	}
 
 	/**
-	 * Active site type (news|movie|shop|blog).
+	 * Active site type (news|movie|music|shop|blog).
 	 *
 	 * @return string
 	 */
 	public static function site_type() {
 		$all = self::all();
 		return self::resolve_site_type( isset( $all['site_type'] ) ? $all['site_type'] : '' );
+	}
+
+	/**
+	 * Configured emoji per item, merged with built-in defaults.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function emoji_settings() {
+		$all   = self::all();
+		$saved = isset( $all['emoji'] ) && is_array( $all['emoji'] ) ? $all['emoji'] : array();
+
+		return array_merge( Resanyar_Template::emoji_defaults(), $saved );
 	}
 
 	/**
@@ -327,13 +348,14 @@ class Resanyar_Settings {
 			$post_types = array( 'post' );
 		}
 
-		$max_description = isset( $input['max_description'] ) ? absint( $input['max_description'] ) : 600;
+		$max_description = isset( $input['max_description'] ) ? absint( $input['max_description'] ) : 1200;
 		$max_description = min( $max_description, 5000 );
 
 		return array(
 			'post_types'      => $post_types,
 			'send_on_update'  => empty( $input['send_on_update'] ) ? 0 : 1,
 			'footer_text'     => isset( $input['footer_text'] ) ? sanitize_textarea_field( $input['footer_text'] ) : '',
+			'website_url'     => isset( $input['website_url'] ) ? untrailingslashit( esc_url_raw( trim( (string) $input['website_url'] ) ) ) : '',
 			'max_description' => $max_description,
 			'debug_mode'      => empty( $input['debug_mode'] ) ? 0 : 1,
 		);
@@ -383,9 +405,9 @@ class Resanyar_Settings {
 		$input_fields = isset( $input['fields'] ) && is_array( $input['fields'] ) ? $input['fields'] : array();
 
 		$allowed = array(
-			'title'       => array( 'post_title', 'meta' ),
-			'description' => array( 'post_excerpt', 'post_content', 'meta' ),
-			'image'       => array( 'featured', 'meta', 'none' ),
+			'title'       => array( 'auto', 'post_title', 'meta' ),
+			'description' => array( 'auto', 'post_excerpt', 'post_content', 'meta' ),
+			'image'       => array( 'auto', 'featured', 'meta', 'none' ),
 		);
 
 		foreach ( $allowed as $field_key => $sources ) {
@@ -405,21 +427,59 @@ class Resanyar_Settings {
 		$site_type = isset( $input['site_type'] ) ? sanitize_key( $input['site_type'] ) : '';
 		$site_type = self::resolve_site_type( $site_type );
 
-		$input_templates = isset( $input['templates'] ) && is_array( $input['templates'] ) ? $input['templates'] : array();
-		$templates       = array();
+		$input_templates   = isset( $input['templates'] ) && is_array( $input['templates'] ) ? $input['templates'] : array();
+		$current_templates = self::templates();
+		$templates         = array();
 
 		foreach ( Resanyar_Template::site_types() as $type => $info ) {
-			$value = isset( $input_templates[ $type ] ) ? sanitize_textarea_field( $input_templates[ $type ] ) : '';
-			if ( '' === trim( $value ) ) {
+			if ( array_key_exists( $type, $input_templates ) ) {
+				$value = sanitize_textarea_field( $input_templates[ $type ] );
+				if ( '' === trim( $value ) ) {
+					$value = $info['default'];
+				}
+			} elseif ( isset( $current_templates[ $type ] ) && '' !== trim( (string) $current_templates[ $type ] ) ) {
+				// Not submitted (for example a hidden store): keep the saved template.
+				$value = $current_templates[ $type ];
+			} else {
 				$value = $info['default'];
 			}
 			$templates[ $type ] = $value;
 		}
 
+		$input_emoji = isset( $input['emoji'] ) && is_array( $input['emoji'] ) ? $input['emoji'] : array();
+
 		return array(
 			'site_type' => $site_type,
 			'templates' => $templates,
+			'emoji'     => self::sanitize_emoji( $input_emoji ),
 			'fields'    => $fields,
 		);
+	}
+
+	/**
+	 * Sanitize the emoji item map.
+	 *
+	 * @param array $input Raw emoji map.
+	 * @return array<string, string>
+	 */
+	public static function sanitize_emoji( array $input ) {
+		$clean    = array();
+		$defaults = Resanyar_Template::emoji_defaults();
+
+		foreach ( Resanyar_Template::emoji_items() as $key => $info ) {
+			if ( ! array_key_exists( $key, $input ) ) {
+				$clean[ $key ] = isset( $defaults[ $key ] ) ? $defaults[ $key ] : '';
+				continue;
+			}
+
+			$value = sanitize_text_field( wp_unslash( (string) $input[ $key ] ) );
+			$value = trim( wp_strip_all_tags( $value ) );
+			if ( mb_strlen( $value ) > 8 ) {
+				$value = mb_substr( $value, 0, 8 );
+			}
+			$clean[ $key ] = $value;
+		}
+
+		return $clean;
 	}
 }

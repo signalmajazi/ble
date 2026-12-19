@@ -328,6 +328,7 @@ class Resanyar_Admin {
 		$all              = Resanyar_Settings::all();
 		$all['site_type'] = $clean['site_type'];
 		$all['templates'] = $clean['templates'];
+		$all['emoji']     = $clean['emoji'];
 		$all['fields']    = $clean['fields'];
 		unset( $all['template'] );
 		update_option( Resanyar_Settings::OPTION, $all );

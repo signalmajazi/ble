@@ -83,9 +83,22 @@ unset( $post_types['attachment'] );
 				</header>
 
 				<div class="rsn-field">
+					<label for="rsn-website-url"><?php esc_html_e( 'آدرس وب‌سایت (برای جای‌نگهدار {website_url} و {post_link})', 'resanyar' ); ?></label>
+					<input
+						type="url"
+						id="rsn-website-url"
+						name="resanyar[website_url]"
+						value="<?php echo esc_attr( isset( $general['website_url'] ) ? $general['website_url'] : '' ); ?>"
+						dir="ltr"
+						placeholder="https://example.com"
+					/>
+					<p class="rsn-help"><?php esc_html_e( 'اگر خالی باشد، آدرس اصلی همین سایت استفاده می‌شود. لینک پست مثل افزونهٔ قبلی به‌صورت «آدرس وب‌سایت/شناسه مطلب» ساخته می‌شود.', 'resanyar' ); ?></p>
+				</div>
+
+				<div class="rsn-field">
 					<label for="rsn-footer"><?php esc_html_e( 'متن پایانی', 'resanyar' ); ?></label>
 					<textarea id="rsn-footer" name="resanyar[footer_text]" rows="3" dir="auto"><?php echo esc_textarea( isset( $general['footer_text'] ) ? $general['footer_text'] : '' ); ?></textarea>
-					<p class="rsn-help"><?php esc_html_e( 'با جای‌نگهدار {footer} در قالب پیام نمایش داده می‌شود؛ مناسب درج امضای ثابت یا آدرس سایت.', 'resanyar' ); ?></p>
+					<p class="rsn-help"><?php esc_html_e( 'این متن همیشه در پایین همهٔ پیام‌های ارسالی اضافه می‌شود، حتی اگر در قالب جای‌نگهدار {footer} نباشد.', 'resanyar' ); ?></p>
 				</div>
 
 				<div class="rsn-field rsn-field--small">

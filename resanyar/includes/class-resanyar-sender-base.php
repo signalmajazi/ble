@@ -423,7 +423,8 @@ abstract class Resanyar_Sender_Base {
 	protected function limit( $text, $max ) {
 		$text = (string) $text;
 		if ( $max > 0 && mb_strlen( $text ) > $max ) {
-			$text = rtrim( mb_substr( $text, 0, $max - 1 ) ) . '…';
+			$footer = (string) Resanyar_Settings::get_general( 'footer_text', '' );
+			$text   = Resanyar_Template::truncate( $text, $max, $footer );
 		}
 		return $text;
 	}

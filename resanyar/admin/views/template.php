@@ -24,15 +24,18 @@ $is_default      = isset( $templates[ $current_type ] ) && trim( $templates[ $cu
 
 $field_sources = array(
 	'title'       => array(
+		'auto'       => __( 'خودکار (فیلد ACF یا عنوان مطلب)', 'resanyar' ),
 		'post_title' => __( 'عنوان مطلب', 'resanyar' ),
 		'meta'       => __( 'فیلد دلخواه / ACF', 'resanyar' ),
 	),
 	'description' => array(
+		'auto'         => __( 'خودکار (فیلد ACF، خلاصه یا متن)', 'resanyar' ),
 		'post_excerpt' => __( 'خلاصه (چکیده)', 'resanyar' ),
 		'post_content' => __( 'متن کامل مطلب', 'resanyar' ),
 		'meta'         => __( 'فیلد دلخواه / ACF', 'resanyar' ),
 	),
 	'image'       => array(
+		'auto'     => __( 'خودکار (تصویر شاخص یا فیلد ACF)', 'resanyar' ),
 		'featured' => __( 'تصویر شاخص', 'resanyar' ),
 		'meta'     => __( 'فیلد دلخواه / ACF', 'resanyar' ),
 		'none'     => __( 'بدون تصویر', 'resanyar' ),
@@ -129,6 +132,46 @@ $field_labels = array(
 										spellcheck="false"
 										placeholder="custom_key"
 									/>
+								</div>
+							</div>
+						<?php endforeach; ?>
+					</div>
+				</section>
+
+				<section class="rsn-card">
+					<header class="rsn-card__head">
+						<h3><?php esc_html_e( 'ایموجی هر بخش پیام', 'resanyar' ); ?></h3>
+					</header>
+					<p class="rsn-help"><?php esc_html_e( 'ایموجی دلخواه هر بخش را انتخاب یا تایپ کنید؛ همان ایموجی کنار همان بخش در پیام ارسالی نمایش داده می‌شود. برای حذف ایموجی، کادر را خالی بگذارید.', 'resanyar' ); ?></p>
+
+					<?php
+					$emoji_settings = Resanyar_Settings::emoji_settings();
+					$emoji_options  = Resanyar_Template::emoji_options();
+					?>
+					<div class="rsn-emoji-grid">
+						<?php foreach ( Resanyar_Template::emoji_items() as $emoji_key => $emoji_info ) : ?>
+							<div class="rsn-emoji-item">
+								<label for="rsn-emoji-<?php echo esc_attr( $emoji_key ); ?>"><?php echo esc_html( $emoji_info['label'] ); ?></label>
+								<div class="rsn-emoji-input-row">
+									<input
+										type="text"
+										id="rsn-emoji-<?php echo esc_attr( $emoji_key ); ?>"
+										name="resanyar[emoji][<?php echo esc_attr( $emoji_key ); ?>]"
+										value="<?php echo esc_attr( isset( $emoji_settings[ $emoji_key ] ) ? $emoji_settings[ $emoji_key ] : '' ); ?>"
+										data-emoji-input="<?php echo esc_attr( $emoji_key ); ?>"
+										maxlength="8"
+									/>
+									<div class="rsn-emoji-options">
+										<?php foreach ( $emoji_options as $emoji_choice ) : ?>
+											<button
+												type="button"
+												class="rsn-emoji-btn"
+												data-emoji-target="<?php echo esc_attr( $emoji_key ); ?>"
+												data-emoji-value="<?php echo esc_attr( $emoji_choice ); ?>"
+												aria-label="<?php echo esc_attr( $emoji_choice ); ?>"
+											><?php echo esc_html( $emoji_choice ); ?></button>
+										<?php endforeach; ?>
+									</div>
 								</div>
 							</div>
 						<?php endforeach; ?>

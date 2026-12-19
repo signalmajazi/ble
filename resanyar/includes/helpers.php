@@ -77,9 +77,18 @@ function resanyar_normalize_text( $text ) {
  * @return string
  */
 function resanyar_html_to_text( $html ) {
-	$html = wp_strip_all_tags( strip_shortcodes( (string) $html ) );
+	$html = strip_shortcodes( (string) $html );
+
+	// Keep block boundaries as line breaks before stripping tags.
+	$html = preg_replace( '#<br\s*/?>#i', "\n", $html );
+	$html = preg_replace( '#</(?:p|div|li|h[1-6]|tr|blockquote|section|article)>#i', "\n", $html );
+	$html = preg_replace( '#<(?:li|h[1-6]|blockquote)[^>]*>#i', "\n", $html );
+
+	$html = wp_strip_all_tags( $html );
 	$html = html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-	$html = str_replace( array( "\xC2\xA0", "\xE2\x80\x8C" ), array( ' ', '' ), $html );
+	// Keep the Persian half-space (ZWNJ) intact; only replace non-breaking spaces.
+	$html = str_replace( "\xC2\xA0", ' ', $html );
+	$html = preg_replace( '/[ \t]{2,}/u', ' ', $html );
 
 	return resanyar_normalize_text( $html );
 }
