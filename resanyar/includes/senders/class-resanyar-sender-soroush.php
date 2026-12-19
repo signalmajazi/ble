@@ -43,6 +43,16 @@ class Resanyar_Sender_Soroush extends Resanyar_Sender_Base {
 	protected $docs_hint = 'از @BotFather در سروش پلاس توکن ربات را دریافت کنید، ربات را در کانال ادمین کنید و شناسهٔ کانال را وارد نمایید.';
 
 	/**
+	 * API base used by the connection test.
+	 *
+	 * @param array $config Platform config.
+	 * @return string
+	 */
+	protected function connection_base( array $config ) {
+		return 'https://api.splus.ir/bot' . rawurlencode( trim( (string) $config['token'] ) ) . '/';
+	}
+
+	/**
 	 * Send via Soroush Plus Bot API.
 	 *
 	 * @param array $data   Prepared data.

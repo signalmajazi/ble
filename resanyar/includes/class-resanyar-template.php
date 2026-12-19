@@ -434,10 +434,36 @@ class Resanyar_Template {
 	public static function emoji_options() {
 		return array(
 			'🎬', '📺', '🎞️', '🍿', '🎭', '🎤', '🎵', '🎶', '🎧', '💿',
-			'📅', '🗓️', '⏳', '⏱️', '⭐', '🌟', '🏆', '📝', '📄', '📖',
-			'📰', '📢', '📌', '🔗', '🌐', '🏷️', '📂', '✍️', '👤', '💰',
-			'🛒', '🛍️', '🚚', '🎁', '🔥', '✨', '💬', '📍', '🖼️', '🎨',
-			'⚡', '✅', '📊', '🙂', '😍', '🎯', '🎉', '❤️',
+			'📀', '🎼', '🎹', '🎸', '🎺', '🎻', '🥁', '🎷', '🎙️', '🎚️',
+			'📅', '🗓️', '📆', '⏳', '⌛', '⏱️', '⏲️', '🕐', '🕒', '🕔',
+			'⭐', '🌟', '💫', '✨', '🏆', '🥇', '🥈', '🥉', '🎖️', '🏅',
+			'📝', '📄', '📃', '📖', '📚', '📑', '🗒️', '🖊️', '🖋️', '✏️',
+			'📰', '🗞️', '📢', '📣', '📌', '📍', '🔗', '🌐', '🖇️', '📎',
+			'🏷️', '🔖', '📂', '📁', '🗂️', '✍️', '👤', '👥', '🎥', '📷',
+			'📸', '🖼️', '🎨', '🎞', '💰', '💵', '💳', '🛒', '🛍️', '🚚',
+			'🎁', '🔥', '💥', '💬', '🗨️', '💭', '📊', '📈', '📉', '🧾',
+			'⚡', '✅', '☑️', '🔔', '🔕', '🙂', '😍', '😎', '🤩', '😊',
+			'❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🎯', '🎉',
+			'🎊', '👑', '💎', '🛡️', '🧩', '🔍', '🔎', '📡', '🛰️', '🚀',
+		);
+	}
+
+	/**
+	 * Emoji choices grouped for the dropdown menus.
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	public static function emoji_groups() {
+		return array(
+			__( 'فیلم و سریال', 'resanyar' )   => array( '🎬', '📺', '🎞️', '🎞', '🍿', '🎭', '🎥', '🎦', '📽️' ),
+			__( 'موسیقی و صدا', 'resanyar' )    => array( '🎵', '🎶', '🎧', '🎼', '🎤', '🎙️', '🎹', '🎸', '🎺', '🎻', '🥁', '🎷', '💿', '📀', '🎚️' ),
+			__( 'تاریخ و زمان', 'resanyar' )    => array( '📅', '🗓️', '📆', '⏳', '⌛', '⏱️', '⏲️', '🕐', '🕒', '🕔', '⏰' ),
+			__( 'امتیاز و افتخار', 'resanyar' ) => array( '⭐', '🌟', '💫', '✨', '🏆', '🥇', '🥈', '🥉', '🎖️', '🏅', '👑', '💎' ),
+			__( 'متن و توضیحات', 'resanyar' )   => array( '📝', '📄', '📃', '📖', '📚', '📑', '🗒️', '🖊️', '🖋️', '✏️', '✍️', '💬', '🗨️', '💭' ),
+			__( 'خبر و لینک', 'resanyar' )      => array( '📰', '🗞️', '📢', '📣', '📌', '📍', '🔗', '🌐', '🖇️', '📎', '🏷️', '🔖', '🔍', '🔎' ),
+			__( 'فروشگاه و پرداخت', 'resanyar' ) => array( '💰', '💵', '💳', '🛒', '🛍️', '🚚', '🎁', '🧾', '🏪', '📦' ),
+			__( 'تصویر و طراحی', 'resanyar' )   => array( '📷', '📸', '🖼️', '🎨', '📂', '📁', '🗂️' ),
+			__( 'عمومی', 'resanyar' )           => array( '🔥', '💥', '⚡', '✅', '☑️', '🔔', '🔕', '🙂', '😍', '😎', '🤩', '😊', '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🎯', '🎉', '🎊', '🛡️', '🧩', '📡', '🛰️', '🚀', '📊', '📈', '📉', '👤', '👥' ),
 		);
 	}
 
@@ -579,7 +605,7 @@ class Resanyar_Template {
 			'{line:date}'     => __( 'تاریخ انتشار با ایموجی و برچسب', 'resanyar' ),
 			'{line:author}'   => __( 'نویسنده با ایموجی و برچسب', 'resanyar' ),
 			'{line:tags}'     => __( 'برچسب‌ها با ایموجی و برچسب', 'resanyar' ),
-			'{link}'          => __( 'لینک خام مطلب', 'resanyar' ),
+			'{link}'          => __( 'لینک کوتاه مطلب (طبق تنظیم «قالب لینک پست»)', 'resanyar' ),
 			'{fa_title}'      => __( 'عنوان فارسی — فیلد ACF: fa_title', 'resanyar' ),
 			'{about}'         => __( 'متن خام فیلد about', 'resanyar' ),
 			'{categories}'    => __( 'نام دسته‌ها (بدون برچسب)', 'resanyar' ),
@@ -649,6 +675,7 @@ class Resanyar_Template {
 
 		$title     = isset( $data['title'] ) ? (string) $data['title'] : '';
 		$permalink = isset( $data['link'] ) ? (string) $data['link'] : '';
+		$short_link = isset( $data['post_link'] ) && '' !== $data['post_link'] ? (string) $data['post_link'] : $permalink;
 		$site_url  = isset( $data['site_url'] ) ? (string) $data['site_url'] : '';
 
 		$replacements = array(
@@ -665,7 +692,7 @@ class Resanyar_Template {
 			'{album}'       => self::render_line( 'album', $data, $args ),
 			'{price}'       => self::render_line( 'price', $data, $args ),
 			// Raw tokens.
-			'{link}'        => $permalink,
+			'{link}'        => $short_link,
 			'{fa_title}'    => isset( $data['fa_title'] ) && '' !== $data['fa_title'] ? (string) $data['fa_title'] : $title,
 			'{about}'       => isset( $data['about'] ) ? (string) $data['about'] : ( isset( $data['description'] ) ? (string) $data['description'] : '' ),
 			'{site_url}'    => $site_url,

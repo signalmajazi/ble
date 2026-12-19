@@ -43,6 +43,16 @@ class Resanyar_Sender_Bale extends Resanyar_Sender_Base {
 	protected $docs_hint = 'در بله با @BotFather یک ربات بسازید، توکن را بردارید و ربات را در کانال خود ادمین کنید. شناسهٔ کانال را به شکل @channel یا عدد chat_id وارد کنید.';
 
 	/**
+	 * API base used by the connection test.
+	 *
+	 * @param array $config Platform config.
+	 * @return string
+	 */
+	protected function connection_base( array $config ) {
+		return 'https://tapi.bale.ai/bot' . rawurlencode( trim( (string) $config['token'] ) ) . '/';
+	}
+
+	/**
 	 * Send via Bale Bot API.
 	 *
 	 * @param array $data   Prepared data.

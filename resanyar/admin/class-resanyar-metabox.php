@@ -126,19 +126,31 @@ class Resanyar_Metabox {
 		$status  = $manager->post_status( $post_id );
 
 		echo '<span class="rsn-mini-list">';
+		$latest_sent = 0;
 		foreach ( $manager->all() as $key => $sender ) {
 			$state = isset( $status[ $key ] ) ? $status[ $key ] : array(
 				'state' => 'idle',
 				'label' => '',
 			);
 
+			$sent_time = $sender->get_sent_time( $post_id );
+			$tooltip   = $sender->get_name() . ': ' . $state['label'];
+			if ( $sent_time ) {
+				$latest_sent = max( $latest_sent, (int) $sent_time );
+				$tooltip    .= ' — ' . resanyar_time_ago( $sent_time );
+			}
+
 			printf(
 				'<span class="rsn-mini rsn-mini--%1$s" title="%2$s">%3$s</span>',
 				esc_attr( $state['state'] ),
-				esc_attr( $sender->get_name() . ': ' . $state['label'] ),
+				esc_attr( $tooltip ),
 				esc_html( $sender->get_monogram() )
 			);
 		}
 		echo '</span>';
+
+		if ( $latest_sent ) {
+			echo '<span class="rsn-mini-time">' . esc_html( sprintf( /* translators: %s: relative time. */ __( 'ارسال: %s', 'resanyar' ), resanyar_time_ago( $latest_sent ) ) ) . '</span>';
+		}
 	}
 }

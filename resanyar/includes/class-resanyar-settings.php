@@ -59,6 +59,8 @@ class Resanyar_Settings {
 				'send_on_update'  => 0,
 				'footer_text'     => '',
 				'website_url'     => '',
+				'link_format'     => 'site_id',
+				'send_image'      => 1,
 				'max_description' => 1200,
 				'debug_mode'      => 0,
 			),
@@ -351,11 +353,18 @@ class Resanyar_Settings {
 		$max_description = isset( $input['max_description'] ) ? absint( $input['max_description'] ) : 1200;
 		$max_description = min( $max_description, 5000 );
 
+		$link_format = isset( $input['link_format'] ) ? sanitize_key( $input['link_format'] ) : 'site_id';
+		if ( ! in_array( $link_format, array( 'site_id', 'wp_short', 'permalink' ), true ) ) {
+			$link_format = 'site_id';
+		}
+
 		return array(
 			'post_types'      => $post_types,
 			'send_on_update'  => empty( $input['send_on_update'] ) ? 0 : 1,
 			'footer_text'     => isset( $input['footer_text'] ) ? sanitize_textarea_field( $input['footer_text'] ) : '',
 			'website_url'     => isset( $input['website_url'] ) ? untrailingslashit( esc_url_raw( trim( (string) $input['website_url'] ) ) ) : '',
+			'link_format'     => $link_format,
+			'send_image'      => empty( $input['send_image'] ) ? 0 : 1,
 			'max_description' => $max_description,
 			'debug_mode'      => empty( $input['debug_mode'] ) ? 0 : 1,
 		);

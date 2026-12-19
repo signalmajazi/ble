@@ -43,6 +43,16 @@ class Resanyar_Sender_Eitaa extends Resanyar_Sender_Base {
 	protected $docs_hint = 'در ایتایار (eitaayar.ir) ربات را به کانال اضافه کنید و توکن و شناسهٔ کانال (مثل @channel یا عدد chat_id) را از پنل ایتایار بردارید.';
 
 	/**
+	 * API base used by the connection test.
+	 *
+	 * @param array $config Platform config.
+	 * @return string
+	 */
+	protected function connection_base( array $config ) {
+		return 'https://eitaayar.ir/api/' . rawurlencode( trim( (string) $config['token'] ) ) . '/';
+	}
+
+	/**
 	 * Send via Eitaayar API.
 	 *
 	 * Eitaayar needs the image uploaded as a file; when the image cannot be

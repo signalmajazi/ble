@@ -93,6 +93,92 @@ abstract class Resanyar_Sender_Base {
 	}
 
 	/**
+	 * Test the bot connection (token validity) with a lightweight getMe call.
+	 *
+	 * @return array{success:bool,message?:string,error?:string}
+	 */
+	public function test_connection() {
+		$config = $this->get_config();
+		$token  = trim( (string) $config['token'] );
+
+		if ( '' === $token ) {
+			return array(
+				'success' => false,
+				'error'   => __( 'توکن ربات وارد نشده است.', 'resanyar' ),
+			);
+		}
+
+		$base = $this->connection_base( $config );
+		if ( '' === $base ) {
+			return array(
+				'success' => false,
+				'error'   => __( 'این پلتفرم از تست اتصال پشتیبانی نمی‌کند.', 'resanyar' ),
+			);
+		}
+
+		$args     = $this->http_args( $config, 12 );
+		$response = Resanyar_Http::get( $base . 'getMe', $args );
+		$data     = isset( $response['data'] ) && is_array( $response['data'] ) ? $response['data'] : array();
+
+		$is_ok = ! empty( $data['ok'] ) || ( isset( $data['status'] ) && 'OK' === $data['status'] );
+		if ( ! $is_ok ) {
+			$error = ! empty( $response['error'] ) ? (string) $response['error'] : Resanyar_Http::extract_error( $data );
+			return array(
+				'success' => false,
+				'error'   => '' !== $error ? $error : __( 'اتصال به ربات برقرار نشد.', 'resanyar' ),
+			);
+		}
+
+		$name     = '';
+		$candidates = array(
+			array( 'result', 'username' ),
+			array( 'result', 'first_name' ),
+			array( 'result', 'title' ),
+			array( 'data', 'bot', 'username' ),
+			array( 'data', 'bot', 'bot_title' ),
+			array( 'data', 'bot', 'name' ),
+			array( 'data', 'username' ),
+			array( 'data', 'name' ),
+			array( 'username' ),
+		);
+		foreach ( $candidates as $path ) {
+			$value = $data;
+			foreach ( $path as $key ) {
+				if ( ! is_array( $value ) || ! isset( $value[ $key ] ) ) {
+					$value = null;
+					break;
+				}
+				$value = $value[ $key ];
+			}
+			if ( is_string( $value ) && '' !== trim( $value ) ) {
+				$name = trim( $value );
+				break;
+			}
+		}
+
+		return array(
+			'success' => true,
+			'message' => '' !== $name
+				? sprintf(
+					/* translators: %s: bot name or username. */
+					__( 'اتصال برقرار است — ربات: %s', 'resanyar' ),
+					$name
+				)
+				: __( 'اتصال برقرار است.', 'resanyar' ),
+		);
+	}
+
+	/**
+	 * API base URL (ending with a slash) used for the connection test.
+	 *
+	 * @param array $config Platform config.
+	 * @return string Empty string when the platform does not support getMe.
+	 */
+	protected function connection_base( array $config ) {
+		return '';
+	}
+
+	/**
 	 * Platform settings.
 	 *
 	 * @return array

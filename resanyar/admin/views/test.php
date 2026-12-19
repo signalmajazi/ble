@@ -44,6 +44,28 @@ $recent = Resanyar_Stats::recent( 1 );
 				<input type="hidden" id="rsn-test-post" value="" data-test-post />
 				<p class="rsn-selected-post" data-test-selected-post hidden></p>
 			</div>
+
+			<div class="rsn-field rsn-id-lookup">
+				<label for="rsn-test-id"><?php esc_html_e( 'یا شناسهٔ عددی مطلب را وارد کنید', 'resanyar' ); ?></label>
+				<div class="rsn-id-lookup__row">
+					<input
+						type="number"
+						id="rsn-test-id"
+						min="1"
+						step="1"
+						inputmode="numeric"
+						dir="ltr"
+						placeholder="16663"
+						autocomplete="off"
+						data-test-id
+					/>
+					<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--sm" data-test-lookup>
+						<?php esc_html_e( 'آوردن مطلب', 'resanyar' ); ?>
+					</button>
+				</div>
+				<p class="rsn-help"><?php esc_html_e( 'شناسهٔ عددی مطلب (مثلاً 16663) را وارد کنید تا مطلب منتشرشده پیدا شود و بتوانید همان را برای تست ارسال کنید.', 'resanyar' ); ?></p>
+				<p class="rsn-help rsn-id-lookup__status" data-test-id-status hidden></p>
+			</div>
 		</section>
 
 		<section class="rsn-card">
@@ -81,6 +103,46 @@ $recent = Resanyar_Stats::recent( 1 );
 		</section>
 	</div>
 
+	<div class="rsn-grid rsn-grid--two">
+		<section class="rsn-card" data-connection-card>
+			<header class="rsn-card__head">
+				<h3><?php esc_html_e( 'تست اتصال ربات‌ها', 'resanyar' ); ?></h3>
+				<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--sm" data-connection-test="all">
+					<?php esc_html_e( 'تست همه', 'resanyar' ); ?>
+				</button>
+			</header>
+			<p class="rsn-help"><?php esc_html_e( 'با این تست، توکن ربات هر پلتفرم مستقیم از سرور خود پیام‌رسان بررسی می‌شود؛ بدون اینکه پیامی به کانال یا گروه ارسال شود. برای این کار توکن و دسترسی اینترنت سرور لازم است.', 'resanyar' ); ?></p>
+
+			<div class="rsn-connection-list">
+				<?php foreach ( $senders as $key => $sender ) : ?>
+					<div class="rsn-connection-row">
+						<span class="rsn-connection-row__name">
+							<span class="rsn-logo rsn-logo--<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $sender->get_monogram() ); ?></span>
+							<strong><?php echo esc_html( $sender->get_name() ); ?></strong>
+							<small><?php echo '' !== trim( (string) $sender->get_config()['token'] ) ? esc_html__( 'توکن ثبت شده', 'resanyar' ) : esc_html__( 'توکن وارد نشده', 'resanyar' ); ?></small>
+						</span>
+						<button type="button" class="rsn-btn rsn-btn--ghost rsn-btn--sm" data-connection-test="<?php echo esc_attr( $key ); ?>">
+							<?php esc_html_e( 'تست اتصال', 'resanyar' ); ?>
+						</button>
+					</div>
+				<?php endforeach; ?>
+			</div>
+
+			<div class="rsn-test-results rsn-connection-results" data-connection-output></div>
+		</section>
+
+		<section class="rsn-card">
+			<header class="rsn-card__head">
+				<h3><?php esc_html_e( 'نکته‌های تست', 'resanyar' ); ?></h3>
+			</header>
+			<ul class="rsn-placeholder-guide">
+				<li><code><?php esc_html_e( 'اتصال ناموفق', 'resanyar' ); ?></code><span><?php esc_html_e( 'یعنی توکن ربات اشتباه است یا سرور سایت به پیام‌رسان دسترسی ندارد.', 'resanyar' ); ?></span></li>
+				<li><code><?php esc_html_e( 'توکن ناقص', 'resanyar' ); ?></code><span><?php esc_html_e( 'توکن را کامل و بدون فاصله از پنل ربات کپی کنید.', 'resanyar' ); ?></span></li>
+				<li><code><?php esc_html_e( 'ارسال آزمایشی', 'resanyar' ); ?></code><span><?php esc_html_e( 'برای بررسی قالب پیام و تصویر، بعد از انتخاب مطلب از بخش بالا استفاده کنید.', 'resanyar' ); ?></span></li>
+			</ul>
+		</section>
+	</div>
+
 	<section class="rsn-card" data-test-results-card hidden>
 		<header class="rsn-card__head">
 			<h3><?php esc_html_e( 'نتیجهٔ ارسال', 'resanyar' ); ?></h3>
@@ -97,7 +159,7 @@ $recent = Resanyar_Stats::recent( 1 );
 				esc_html__( 'آخرین تلاش ثبت‌شده: «%1$s» برای %2$s، %3$s.', 'resanyar' ),
 				esc_html( get_the_title( (int) $last['post_id'] ) ? get_the_title( (int) $last['post_id'] ) : __( 'مطلب حذف‌شده', 'resanyar' ) ),
 				esc_html( isset( $senders[ $last['platform'] ] ) ? $senders[ $last['platform'] ]->get_name() : $last['platform'] ),
-				esc_html( resanyar_time_ago( strtotime( $last['created_at'] ) ) )
+				esc_html( resanyar_time_ago( resanyar_local_timestamp( $last['created_at'] ) ) )
 			);
 			?>
 		</p>

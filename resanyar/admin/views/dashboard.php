@@ -140,7 +140,7 @@ $success_rate = ( $totals['success'] + $totals['error'] ) > 0
 						$post_title    = get_the_title( (int) $row['post_id'] );
 						$post_title    = $post_title ? $post_title : __( 'مطلب حذف‌شده', 'resanyar' );
 						$is_success    = 'success' === $row['status'];
-						$timestamp     = strtotime( $row['created_at'] );
+						$timestamp     = resanyar_local_timestamp( $row['created_at'] );
 						?>
 						<li class="rsn-activity__item rsn-activity__item--<?php echo $is_success ? 'ok' : 'err'; ?>">
 							<span class="rsn-activity__dot"></span>

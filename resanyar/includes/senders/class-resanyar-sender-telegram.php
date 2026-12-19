@@ -65,6 +65,16 @@ class Resanyar_Sender_Telegram extends Resanyar_Sender_Base {
 	}
 
 	/**
+	 * API base used by the connection test.
+	 *
+	 * @param array $config Platform config.
+	 * @return string
+	 */
+	protected function connection_base( array $config ) {
+		return $this->get_base( $config ) . '/bot' . rawurlencode( trim( (string) $config['token'] ) ) . '/';
+	}
+
+	/**
 	 * Send via Telegram Bot API.
 	 *
 	 * @param array $data   Prepared data.

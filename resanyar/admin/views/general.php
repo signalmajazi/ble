@@ -69,6 +69,14 @@ unset( $post_types['attachment'] );
 				</label>
 
 				<label class="rsn-check rsn-check--row">
+					<input type="checkbox" name="resanyar[send_image]" value="1" <?php checked( ! isset( $general['send_image'] ) || ! empty( $general['send_image'] ) ); ?> />
+					<span>
+						<strong><?php esc_html_e( 'ارسال تصویر شاخص همراه پیام', 'resanyar' ); ?></strong>
+						<small><?php esc_html_e( 'اگر خاموش باشد، همهٔ پیام‌ها فقط به‌صورت متنی ارسال می‌شوند. اگر تصویر دانلود نشود، پیام به‌صورت خودکار متنی می‌رود.', 'resanyar' ); ?></small>
+					</span>
+				</label>
+
+				<label class="rsn-check rsn-check--row">
 					<input type="checkbox" name="resanyar[debug_mode]" value="1" <?php checked( ! empty( $general['debug_mode'] ) ); ?> />
 					<span>
 						<strong><?php esc_html_e( 'ثبت گزارش کامل', 'resanyar' ); ?></strong>
@@ -92,7 +100,18 @@ unset( $post_types['attachment'] );
 						dir="ltr"
 						placeholder="https://example.com"
 					/>
-					<p class="rsn-help"><?php esc_html_e( 'اگر خالی باشد، آدرس اصلی همین سایت استفاده می‌شود. لینک پست مثل افزونهٔ قبلی به‌صورت «آدرس وب‌سایت/شناسه مطلب» ساخته می‌شود.', 'resanyar' ); ?></p>
+					<p class="rsn-help"><?php esc_html_e( 'اگر خالی باشد، آدرس اصلی همین سایت استفاده می‌شود. لینک پست کوتاه ساخته می‌شود تا پیام شلوغ نشود (مثلاً https://movieq.top/16663).', 'resanyar' ); ?></p>
+				</div>
+
+				<div class="rsn-field">
+					<label for="rsn-link-format"><?php esc_html_e( 'قالب لینک پست ({post_link})', 'resanyar' ); ?></label>
+					<?php $link_format = isset( $general['link_format'] ) ? $general['link_format'] : 'site_id'; ?>
+					<select id="rsn-link-format" name="resanyar[link_format]">
+						<option value="site_id" <?php selected( $link_format, 'site_id' ); ?>><?php esc_html_e( 'آدرس سایت + شناسهٔ عددی (مثلاً https://movieq.top/16663)', 'resanyar' ); ?></option>
+						<option value="wp_short" <?php selected( $link_format, 'wp_short' ); ?>><?php esc_html_e( 'لینک کوتاه پیش‌فرض وردپرس (مثلاً https://site.com/?p=16663)', 'resanyar' ); ?></option>
+						<option value="permalink" <?php selected( $link_format, 'permalink' ); ?>><?php esc_html_e( 'لینک کامل و دائمی مطلب (نشانی پیش‌فرض وردپرس)', 'resanyar' ); ?></option>
+					</select>
+					<p class="rsn-help"><?php esc_html_e( 'حالت پیشنهادی، «آدرس سایت + شناسهٔ عددی» است؛ کوتاه است و به نامک طولانی مطلب وابسته نیست.', 'resanyar' ); ?></p>
 				</div>
 
 				<div class="rsn-field">

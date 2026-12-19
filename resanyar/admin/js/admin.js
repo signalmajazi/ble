@@ -43,6 +43,32 @@
 		return i18n.networkError || 'Error';
 	}
 
+	/*
+	 * Busy state: only toggles a class and disables the button, so the
+	 * original label and markup always come back intact.
+	 */
+	function setBusy(btn, busy, busyLabel) {
+		if (!btn) {
+			return;
+		}
+		if (busy) {
+			if (!btn.hasAttribute('data-label')) {
+				btn.setAttribute('data-label', btn.textContent);
+			}
+			btn.classList.add('is-busy');
+			btn.setAttribute('aria-busy', 'true');
+			btn.disabled = true;
+			btn.textContent = busyLabel || i18n.working || '…';
+		} else {
+			btn.classList.remove('is-busy');
+			btn.removeAttribute('aria-busy');
+			btn.disabled = false;
+			if (btn.hasAttribute('data-label')) {
+				btn.textContent = btn.getAttribute('data-label');
+			}
+		}
+	}
+
 	/* ---------------------------------------------------------------
 	 * Meta box
 	 * ------------------------------------------------------------- */
@@ -97,20 +123,20 @@
 			});
 		}
 
-		function setBusy(busy) {
+		function setAllDisabled(disabled) {
 			$all('button', box).forEach(function (btn) {
-				btn.disabled = busy;
+				btn.disabled = disabled;
 			});
 		}
 
 		$all('.rsn-send-one', box).forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				if (!postId) {
+				if (!postId || btn.disabled) {
 					return;
 				}
 				var platform = btn.getAttribute('data-platform');
-				btn.disabled = true;
-				btn.textContent = i18n.sending || '…';
+				setAllDisabled(true);
+				setBusy(btn, true, i18n.sending || '…');
 
 				ajax('resanyar_manual_send', { post_id: postId, platform: platform })
 					.then(function (result) {
@@ -125,19 +151,19 @@
 						showResults([{ success: false, name: platform, message: err.message }]);
 					})
 					.then(function () {
-						btn.disabled = false;
-						btn.textContent = i18n.send || 'ارسال';
+						setBusy(btn, false);
+						setAllDisabled(false);
 					});
 			});
 		});
 
 		if (allBtn) {
 			allBtn.addEventListener('click', function () {
-				if (!postId) {
+				if (!postId || allBtn.disabled) {
 					return;
 				}
-				setBusy(true);
-				allBtn.textContent = i18n.sending || '…';
+				setAllDisabled(true);
+				setBusy(allBtn, true, i18n.sending || '…');
 
 				ajax('resanyar_manual_send', { post_id: postId, platform: 'all' })
 					.then(function (result) {
@@ -152,8 +178,8 @@
 						showResults([{ success: false, name: '', message: err.message }]);
 					})
 					.then(function () {
-						setBusy(false);
-						allBtn.textContent = i18n.sendAll || 'ارسال به همه';
+						setBusy(allBtn, false);
+						setAllDisabled(false);
 					});
 			});
 		}
@@ -374,25 +400,6 @@
 			return map;
 		}
 
-		$all('.rsn-emoji-btn', form).forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				var target = btn.getAttribute('data-emoji-target');
-				var value = btn.getAttribute('data-emoji-value') || '';
-				var input = $('[data-emoji-input="' + target + '"]', form);
-				if (!input) {
-					return;
-				}
-				input.value = value;
-				input.classList.add('is-flash');
-				setTimeout(function () {
-					input.classList.remove('is-flash');
-				}, 300);
-				if (previewPostInput && previewPostInput.value) {
-					runPreview();
-				}
-			});
-		});
-
 		$all('[data-emoji-input]', form).forEach(function (input) {
 			input.addEventListener('change', function () {
 				if (previewPostInput && previewPostInput.value) {
@@ -465,7 +472,7 @@
 			if (!previewPostInput || !previewPostInput.value) {
 				return;
 			}
-			previewBtn.disabled = true;
+			setBusy(previewBtn, true, i18n.working || '…');
 			ajax('resanyar_preview', {
 				post_id: previewPostInput.value,
 				template: textarea ? textarea.value : '',
@@ -495,7 +502,7 @@
 				})
 				.catch(function () {})
 				.then(function () {
-					previewBtn.disabled = false;
+					setBusy(previewBtn, false);
 				});
 		}
 
@@ -519,20 +526,49 @@
 	 * Test send
 	 * ------------------------------------------------------------- */
 	function initTest() {
-		var page = $('[data-test-search]');
+		var searchInput = $('[data-test-search]');
+		var page = searchInput ? searchInput.closest('.rsn-page') : null;
 		if (!page) {
 			return;
 		}
 
-		var postInput = $('[data-test-post]');
-		var selectedLabel = $('[data-test-selected-post]');
-		var searchInput = $('[data-test-search]');
-		var searchResults = $('[data-test-results]');
-		var sendBtn = $('[data-test-send]');
-		var spinner = $('[data-test-spinner]');
-		var outputCard = $('[data-test-results-card]');
-		var output = $('[data-test-output]');
+		var postInput = $('[data-test-post]', page);
+		var selectedLabel = $('[data-test-selected-post]', page);
+		var searchResults = $('[data-test-results]', page);
+		var sendBtn = $('[data-test-send]', page);
+		var spinner = $('[data-test-spinner]', page);
+		var outputCard = $('[data-test-results-card]', page);
+		var output = $('[data-test-output]', page);
+		var idInput = $('[data-test-id]', page);
+		var lookupBtn = $('[data-test-lookup]', page);
+		var idStatus = $('[data-test-id-status]', page);
 		var timer = null;
+
+		function labelFor(platform) {
+			var input = $('.rsn-test-platform[value="' + platform + '"]');
+			if (!input) {
+				return platform;
+			}
+			var card = input.closest('.rsn-check--card');
+			var strong = card ? $('strong', card) : null;
+			return strong ? strong.textContent : platform;
+		}
+
+		function selectPost(item) {
+			var title = item.title || '#' + item.id;
+			if (postInput) {
+				postInput.value = item.id;
+			}
+			if (searchInput) {
+				searchInput.value = title;
+			}
+			searchResults.hidden = true;
+			if (selectedLabel) {
+				var extra = item.date ? ' (' + item.date + ')' : '';
+				selectedLabel.textContent = (i18n.lookupFound || 'مطلب انتخاب شد:') + ' ' + title + extra;
+				selectedLabel.hidden = false;
+			}
+		}
 
 		function renderResults(items) {
 			searchResults.innerHTML = '';
@@ -553,14 +589,7 @@
 				li.appendChild(strong);
 				li.appendChild(small);
 				li.addEventListener('click', function () {
-					var title = item.title || '#' + item.id;
-					postInput.value = item.id;
-					searchInput.value = title;
-					searchResults.hidden = true;
-					if (selectedLabel) {
-						selectedLabel.textContent = 'مطلب انتخاب‌شده: ' + title;
-						selectedLabel.hidden = false;
-					}
+					selectPost(item);
 				});
 				searchResults.appendChild(li);
 			});
@@ -586,10 +615,66 @@
 		});
 
 		document.addEventListener('click', function (event) {
-			if (!searchResults.contains(event.target) && event.target !== searchInput) {
+			if (searchResults && !searchResults.contains(event.target) && event.target !== searchInput) {
 				searchResults.hidden = true;
 			}
 		});
+
+		function setIdStatus(text, isError) {
+			if (!idStatus) {
+				return;
+			}
+			if (!text) {
+				idStatus.hidden = true;
+				idStatus.textContent = '';
+				return;
+			}
+			idStatus.textContent = text;
+			idStatus.classList.toggle('is-error', !!isError);
+			idStatus.hidden = false;
+		}
+
+		function lookupById() {
+			if (!idInput || !lookupBtn) {
+				return;
+			}
+			var id = idInput.value.replace(/[^0-9]/g, '');
+			idInput.value = id;
+			if (!id) {
+				setIdStatus(i18n.lookupEmpty || 'شناسهٔ عددی مطلب را وارد کنید.', true);
+				idInput.focus();
+				return;
+			}
+			setIdStatus(i18n.lookupLoading || 'در حال آوردن مطلب…', false);
+			setBusy(lookupBtn, true, i18n.lookupLoading || '…');
+			ajax('resanyar_lookup_post', { post_id: id })
+				.then(function (result) {
+					if (result && result.success) {
+						setIdStatus('', false);
+						selectPost(result.data);
+					} else {
+						setIdStatus(errorMessage(result), true);
+					}
+				})
+				.catch(function (err) {
+					setIdStatus(err.message, true);
+				})
+				.then(function () {
+					setBusy(lookupBtn, false);
+				});
+		}
+
+		if (lookupBtn) {
+			lookupBtn.addEventListener('click', lookupById);
+		}
+		if (idInput) {
+			idInput.addEventListener('keydown', function (event) {
+				if (event.key === 'Enter') {
+					event.preventDefault();
+					lookupById();
+				}
+			});
+		}
 
 		function renderOutput(rows) {
 			output.innerHTML = '';
@@ -612,8 +697,12 @@
 			}
 		}
 
+		var sending = false;
 		if (sendBtn) {
 			sendBtn.addEventListener('click', function () {
+				if (sending) {
+					return;
+				}
 				var postId = postInput ? postInput.value : '';
 				var platforms = $all('.rsn-test-platform:checked').map(function (el) {
 					return el.value;
@@ -628,8 +717,8 @@
 					return;
 				}
 
-				sendBtn.disabled = true;
-				sendBtn.textContent = i18n.working || '…';
+				sending = true;
+				setBusy(sendBtn, true, i18n.sending || '…');
 				if (spinner) {
 					spinner.hidden = false;
 				}
@@ -663,8 +752,8 @@
 
 				chain.then(function () {
 					renderOutput(rows);
-					sendBtn.disabled = false;
-					sendBtn.textContent = 'ارسال پیام آزمایشی';
+					sending = false;
+					setBusy(sendBtn, false);
 					if (spinner) {
 						spinner.hidden = true;
 					}
@@ -672,14 +761,74 @@
 			});
 		}
 
-		function labelFor(platform) {
-			var input = $('.rsn-test-platform[value="' + platform + '"]');
-			if (!input) {
-				return platform;
+		/* Connection tests (getMe) */
+		var connectionCard = $('[data-connection-card]', page);
+		var connectionOutput = $('[data-connection-output]', page);
+		var connectionBusy = false;
+
+		function renderConnection(rows) {
+			if (!connectionOutput) {
+				return;
 			}
-			var card = input.closest('.rsn-check--card');
-			var strong = card ? $('strong', card) : null;
-			return strong ? strong.textContent : platform;
+			connectionOutput.innerHTML = '';
+			rows.forEach(function (row) {
+				var div = document.createElement('div');
+				div.className = 'rsn-result ' + (row.success ? 'rsn-result--ok' : 'rsn-result--err');
+				var body = document.createElement('div');
+				body.className = 'rsn-result__body';
+				var strong = document.createElement('strong');
+				strong.textContent = row.name || labelFor(row.platform);
+				var span = document.createElement('span');
+				span.textContent = row.success
+					? (row.message || i18n.connectionOk || 'اتصال برقرار است.')
+					: (row.error || row.message || i18n.connectionFail || 'اتصال برقرار نشد.');
+				body.appendChild(strong);
+				body.appendChild(span);
+				div.appendChild(body);
+				connectionOutput.appendChild(div);
+			});
+			connectionOutput.hidden = false;
+		}
+
+		function runConnectionTest(platform, clickedBtn) {
+			if (!platform || connectionBusy) {
+				return;
+			}
+			connectionBusy = true;
+			var buttons = connectionCard ? $all('[data-connection-test]', connectionCard) : [];
+			buttons.forEach(function (btn) {
+				btn.disabled = true;
+			});
+			setBusy(clickedBtn, true, i18n.testing || '…');
+
+			ajax('resanyar_test_connection', { platform: platform })
+				.then(function (result) {
+					if (result && result.success) {
+						renderConnection(result.data.results || []);
+					} else {
+						var name = platform === 'all' ? 'تست اتصال' : labelFor(platform);
+						renderConnection([{ success: false, platform: platform, name: name, error: errorMessage(result) }]);
+					}
+				})
+				.catch(function (err) {
+					var name = platform === 'all' ? 'تست اتصال' : labelFor(platform);
+					renderConnection([{ success: false, platform: platform, name: name, error: err.message }]);
+				})
+				.then(function () {
+					connectionBusy = false;
+					setBusy(clickedBtn, false);
+					buttons.forEach(function (btn) {
+						btn.disabled = false;
+					});
+				});
+		}
+
+		if (connectionCard) {
+			$all('[data-connection-test]', connectionCard).forEach(function (btn) {
+				btn.addEventListener('click', function () {
+					runConnectionTest(btn.getAttribute('data-connection-test'), btn);
+				});
+			});
 		}
 	}
 

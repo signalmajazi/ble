@@ -70,7 +70,21 @@ class Resanyar_Fields {
 
 		$website_setting = isset( $general['website_url'] ) ? trim( (string) $general['website_url'] ) : '';
 		$site_url        = '' !== $website_setting ? untrailingslashit( $website_setting ) : untrailingslashit( home_url() );
-		$post_link       = '' !== $website_setting ? $site_url . '/' . $post->ID : $permalink;
+		$link_format     = isset( $general['link_format'] ) ? (string) $general['link_format'] : 'site_id';
+
+		if ( 'permalink' === $link_format ) {
+			$post_link = $permalink;
+		} elseif ( 'wp_short' === $link_format ) {
+			// WordPress default numeric short link: https://site/?p=16663
+			$post_link = add_query_arg( 'p', (int) $post->ID, home_url( '/' ) );
+		} else {
+			// Short site address + numeric post ID: https://movieq.top/16663
+			$post_link = $site_url . '/' . (int) $post->ID;
+		}
+
+		if ( ! isset( $general['send_image'] ) || ! $general['send_image'] ) {
+			$image_url = '';
+		}
 
 		$data = array(
 			'post_id'     => (int) $post->ID,

@@ -170,6 +170,12 @@ class Resanyar_Admin {
 					'copied'          => __( 'کپی شد', 'resanyar' ),
 					'defaultTemplate' => __( 'قالب پیش‌فرض', 'resanyar' ),
 					'customTemplate'  => __( 'قالب سفارشی', 'resanyar' ),
+					'testing'         => __( 'در حال تست…', 'resanyar' ),
+					'connectionOk'    => __( 'اتصال برقرار است.', 'resanyar' ),
+					'connectionFail'  => __( 'اتصال برقرار نشد.', 'resanyar' ),
+					'lookupEmpty'     => __( 'شناسهٔ عددی مطلب را وارد کنید.', 'resanyar' ),
+					'lookupLoading'   => __( 'در حال آوردن مطلب…', 'resanyar' ),
+					'lookupFound'     => __( 'مطلب انتخاب شد:', 'resanyar' ),
 				),
 			)
 		);

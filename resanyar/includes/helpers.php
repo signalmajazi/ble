@@ -10,6 +10,40 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Convert a MySQL datetime stored in site-local time (current_time('mysql'))
+ * into a real Unix timestamp.
+ *
+ * WordPress stores current_time('mysql') as a wall-clock string in the site
+ * timezone. Parsing it with strtotime() treats it as UTC and shifts the time by
+ * the timezone offset, which is why fresh sends used to show "3 hours ago".
+ *
+ * @param string|int $datetime Local MySQL datetime or an existing timestamp.
+ * @return int Unix timestamp.
+ */
+function resanyar_local_timestamp( $datetime ) {
+	if ( is_numeric( $datetime ) ) {
+		return (int) $datetime;
+	}
+
+	$datetime = trim( (string) $datetime );
+	if ( '' === $datetime ) {
+		return 0;
+	}
+
+	try {
+		$timezone = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		$date     = DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', $datetime, $timezone );
+		if ( ! $date ) {
+			$date = new DateTimeImmutable( $datetime, $timezone );
+		}
+		return $date->getTimestamp();
+	} catch ( Exception $exception ) {
+		$timestamp = strtotime( $datetime );
+		return false === $timestamp ? 0 : (int) $timestamp;
+	}
+}
+
+/**
  * Convert a timestamp into a short Persian relative time string.
  *
  * @param int      $timestamp Unix timestamp.
@@ -18,8 +52,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function resanyar_time_ago( $timestamp, $now = null ) {
 	$timestamp = (int) $timestamp;
-	$now       = null === $now ? (int) current_time( 'timestamp' ) : (int) $now;
-	$diff      = abs( $now - $timestamp );
+	$now       = null === $now ? time() : (int) $now;
+	$diff      = max( 0, $now - $timestamp );
 
 	if ( $diff < MINUTE_IN_SECONDS ) {
 		return __( 'همین حالا', 'resanyar' );

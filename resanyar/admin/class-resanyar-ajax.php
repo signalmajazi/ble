@@ -25,6 +25,8 @@ class Resanyar_Ajax {
 		add_action( 'wp_ajax_resanyar_test_send', array( $this, 'test_send' ) );
 		add_action( 'wp_ajax_resanyar_preview', array( $this, 'preview' ) );
 		add_action( 'wp_ajax_resanyar_search_posts', array( $this, 'search_posts' ) );
+		add_action( 'wp_ajax_resanyar_lookup_post', array( $this, 'lookup_post' ) );
+		add_action( 'wp_ajax_resanyar_test_connection', array( $this, 'test_connection' ) );
 	}
 
 	/**
@@ -239,5 +241,80 @@ class Resanyar_Ajax {
 		}
 
 		wp_send_json_success( array( 'items' => $items ) );
+	}
+
+	/**
+	 * Find a single post by its numeric ID.
+	 *
+	 * @return void
+	 */
+	public function lookup_post() {
+		$this->verify_nonce();
+
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			wp_send_json_error( __( 'دسترسی مجاز نیست.', 'resanyar' ) );
+		}
+
+		$post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
+		$post    = $post_id ? get_post( $post_id ) : null;
+
+		if ( ! $post || ! in_array( $post->post_type, Resanyar_Settings::post_types(), true ) ) {
+			wp_send_json_error( __( 'مطلبی با این شناسه پیدا نشد.', 'resanyar' ) );
+		}
+
+		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+			wp_send_json_error( __( 'دسترسی به این مطلب مجاز نیست.', 'resanyar' ) );
+		}
+
+		wp_send_json_success(
+			array(
+				'id'     => (int) $post->ID,
+				'title'  => wp_strip_all_tags( get_the_title( $post ) ),
+				'date'   => get_the_date( '', $post ),
+				'status' => $post->post_status,
+			)
+		);
+	}
+
+	/**
+	 * Test the bot token/connection of one platform or all platforms.
+	 *
+	 * @return void
+	 */
+	public function test_connection() {
+		$this->verify_nonce();
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'دسترسی مجاز نیست.', 'resanyar' ) );
+		}
+
+		$platform = isset( $_POST['platform'] ) ? sanitize_key( wp_unslash( $_POST['platform'] ) ) : '';
+		$manager  = Resanyar_Plugin::instance()->manager;
+		$senders  = $manager->all();
+
+		if ( 'all' === $platform ) {
+			$keys = array_keys( $senders );
+		} elseif ( isset( $senders[ $platform ] ) ) {
+			$keys = array( $platform );
+		} else {
+			wp_send_json_error( __( 'پلتفرم انتخاب‌شده نامعتبر است.', 'resanyar' ) );
+		}
+
+		$results = array();
+		foreach ( $keys as $key ) {
+			$sender = $senders[ $key ];
+			$test   = $sender->test_connection();
+			$ok     = ! empty( $test['success'] );
+			$results[] = array(
+				'platform' => $key,
+				'name'     => $sender->get_name(),
+				'success'  => $ok,
+				'message'  => $ok
+					? ( isset( $test['message'] ) ? $test['message'] : __( 'اتصال برقرار است.', 'resanyar' ) )
+					: ( isset( $test['error'] ) ? $test['error'] : __( 'اتصال برقرار نشد.', 'resanyar' ) ),
+			);
+		}
+
+		wp_send_json_success( array( 'results' => $results ) );
 	}
 }

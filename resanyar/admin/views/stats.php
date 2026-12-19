@@ -137,7 +137,9 @@ $statuses = array(
 									<?php endif; ?>
 								</td>
 								<td class="rsn-cell-time">
-									<?php echo esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), strtotime( $row['created_at'] ) ) ); ?>
+									<?php $created_ts = resanyar_local_timestamp( $row['created_at'] ); ?>
+									<span class="rsn-time-ago"><?php echo esc_html( resanyar_time_ago( $created_ts ) ); ?></span>
+									<span class="rsn-time-full"><?php echo esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $created_ts ) ); ?></span>
 								</td>
 							</tr>
 						<?php endforeach; ?>
