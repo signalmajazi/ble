@@ -397,9 +397,7 @@ class Resanyar_Comments {
 		$link = get_comment_link( $comment );
 		$link = is_string( $link ) ? $link : '';
 
-		$status_label = '1' === (string) $comment->comment_approved
-			? __( 'تأییدشده', 'resanyar' )
-			: __( 'در انتظار بررسی', 'resanyar' );
+		$status_label = $this->status_label( $comment->comment_approved );
 
 		$lines = array(
 			'<b>' . esc_html__( 'دیدگاه جدید', 'resanyar' ) . '</b>',
@@ -452,38 +450,168 @@ class Resanyar_Comments {
 	 * @return array
 	 */
 	protected function keyboard( $comment ) {
-		$id   = (int) $comment->comment_ID;
-		$rows = array();
+		$id = (int) $comment->comment_ID;
 
-		if ( '1' !== (string) $comment->comment_approved ) {
-			$rows[] = array(
+		// Every comment shows the full set of moderation actions, whatever its
+		// current status, so the admin always sees the same buttons.
+		return array(
+			array(
 				array(
-					'text'          => __( 'تأیید', 'resanyar' ),
+					'text'          => __( '✅ تأیید', 'resanyar' ),
 					'callback_data' => 'rsncm:approve:' . $id,
 				),
 				array(
-					'text'          => __( 'در انتظار', 'resanyar' ),
+					'text'          => __( '⛔ رد', 'resanyar' ),
 					'callback_data' => 'rsncm:hold:' . $id,
 				),
+			),
+			array(
+				array(
+					'text'          => __( '🚫 اسپم', 'resanyar' ),
+					'callback_data' => 'rsncm:spam:' . $id,
+				),
+				array(
+					'text'          => __( '🗑 حذف', 'resanyar' ),
+					'callback_data' => 'rsncm:trash:' . $id,
+				),
+			),
+			array(
+				array(
+					'text'          => __( '💬 پاسخ', 'resanyar' ),
+					'callback_data' => 'rsncm:reply:' . $id,
+				),
+			),
+		);
+	}
+
+	/**
+	 * Apply a moderation action to a comment and verify the stored result.
+	 *
+	 * Runs with notifications suppressed so moving a comment between states
+	 * never re-sends it to the chat.
+	 *
+	 * @param string     $action  One of approve, hold, spam or trash.
+	 * @param WP_Comment $comment Comment.
+	 * @return array{success:bool,message:string,status:string}
+	 */
+	protected function apply_action( $action, $comment ) {
+		$id      = (int) $comment->comment_ID;
+		$current = (string) $comment->comment_approved;
+
+		$targets = array(
+			'approve' => '1',
+			'hold'    => '0',
+			'spam'    => 'spam',
+			'trash'   => 'trash',
+		);
+
+		if ( ! isset( $targets[ $action ] ) ) {
+			return array(
+				'success' => false,
+				'message' => __( 'عملیات نامعتبر است.', 'resanyar' ),
+				'status'  => $current,
 			);
 		}
 
-		$rows[] = array(
-			array(
-				'text'          => __( 'پاسخ', 'resanyar' ),
-				'callback_data' => 'rsncm:reply:' . $id,
-			),
-			array(
-				'text'          => __( 'اسپم', 'resanyar' ),
-				'callback_data' => 'rsncm:spam:' . $id,
-			),
-			array(
-				'text'          => __( 'حذف', 'resanyar' ),
-				'callback_data' => 'rsncm:trash:' . $id,
-			),
-		);
+		$target = $targets[ $action ];
 
-		return $rows;
+		if ( $current === $target ) {
+			return array(
+				'success' => true,
+				'message' => $this->status_message( $action, true ),
+				'status'  => $current,
+			);
+		}
+
+		$previous_suppress = self::$suppress;
+		self::$suppress    = true;
+		try {
+			switch ( $action ) {
+				case 'approve':
+					wp_set_comment_status( $id, 'approve' );
+					break;
+				case 'hold':
+					wp_set_comment_status( $id, 'hold' );
+					break;
+				case 'spam':
+					wp_spam_comment( $id );
+					break;
+				case 'trash':
+					wp_trash_comment( $id );
+					break;
+			}
+		} finally {
+			self::$suppress = $previous_suppress;
+		}
+
+		clean_comment_cache( $id );
+		$fresh  = get_comment( $id );
+		$status = $fresh instanceof WP_Comment ? (string) $fresh->comment_approved : '';
+		$ok     = ( $status === $target );
+
+		return array(
+			'success' => $ok,
+			'message' => $this->status_message( $action, $ok ),
+			'status'  => $status,
+		);
+	}
+
+	/**
+	 * Result message for a moderation action.
+	 *
+	 * @param string $action  Action key.
+	 * @param bool   $success Whether it succeeded.
+	 * @return string
+	 */
+	protected function status_message( $action, $success ) {
+		if ( ! $success ) {
+			switch ( $action ) {
+				case 'approve':
+					return __( 'تأیید دیدگاه ممکن نشد.', 'resanyar' );
+				case 'hold':
+					return __( 'رد دیدگاه ممکن نشد.', 'resanyar' );
+				case 'spam':
+					return __( 'علامت‌زدن به‌عنوان اسپم ممکن نشد.', 'resanyar' );
+				case 'trash':
+					return __( 'حذف دیدگاه ممکن نشد.', 'resanyar' );
+				default:
+					return __( 'انجام این عملیات ممکن نشد.', 'resanyar' );
+			}
+		}
+
+		switch ( $action ) {
+			case 'approve':
+				return __( 'دیدگاه تأیید شد.', 'resanyar' );
+			case 'hold':
+				return __( 'دیدگاه رد شد و در حالت در انتظار تأیید قرار گرفت.', 'resanyar' );
+			case 'spam':
+				return __( 'دیدگاه به‌عنوان اسپم علامت خورد.', 'resanyar' );
+			case 'trash':
+				return __( 'دیدگاه به زباله‌دان منتقل شد.', 'resanyar' );
+			default:
+				return __( 'انجام شد.', 'resanyar' );
+		}
+	}
+
+	/**
+	 * Human readable label for a comment status value.
+	 *
+	 * @param string $status comment_approved value.
+	 * @return string
+	 */
+	protected function status_label( $status ) {
+		switch ( (string) $status ) {
+			case '1':
+				return __( 'تأییدشده', 'resanyar' );
+			case '0':
+				return __( 'در انتظار تأیید', 'resanyar' );
+			case 'spam':
+				return __( 'اسپم', 'resanyar' );
+			case 'trash':
+				return __( 'حذف‌شده (زباله‌دان)', 'resanyar' );
+			default:
+				return __( 'نامشخص', 'resanyar' );
+		}
 	}
 
 	/**
@@ -557,51 +685,26 @@ class Resanyar_Comments {
 			return;
 		}
 
-		$result  = false;
-		$message = '';
-
-		switch ( $action ) {
-			case 'approve':
-				$result  = wp_set_comment_status( $id, 'approve' );
-				$message = __( 'دیدگاه تأیید شد.', 'resanyar' );
-				break;
-
-			case 'hold':
-				$result  = wp_set_comment_status( $id, 'hold' );
-				$message = __( 'دیدگاه به حالت در انتظار بررسی برگشت.', 'resanyar' );
-				break;
-
-			case 'spam':
-				$result  = wp_spam_comment( $id );
-				$message = __( 'دیدگاه به‌عنوان اسپم علامت خورد.', 'resanyar' );
-				break;
-
-			case 'trash':
-				$result  = wp_trash_comment( $id );
-				$message = __( 'دیدگاه به زباله‌دان منتقل شد.', 'resanyar' );
-				break;
-
-			default:
-				$api->answer_callback( $query_id );
-				return;
-		}
-
-		if ( ! $result ) {
-			$api->answer_callback( $query_id, __( 'انجام این عملیات ممکن نشد.', 'resanyar' ) );
+		$outcome = $this->apply_action( $action, $comment );
+		if ( ! $outcome['success'] ) {
+			$api->answer_callback( $query_id, $outcome['message'] );
 			return;
 		}
 
-		$api->answer_callback( $query_id, $message );
-		$api->edit_message(
-			$chat_id,
-			$message_id,
-			'<b>' . esc_html( $message ) . '</b>' . "\n" . sprintf(
-				/* translators: %d: comment ID. */
-				esc_html__( 'شناسهٔ دیدگاه: %d', 'resanyar' ),
-				$id
-			),
-			array()
+		$api->answer_callback( $query_id, $outcome['message'] );
+
+		$text = '<b>' . esc_html( $outcome['message'] ) . '</b>' . "\n" . sprintf(
+			/* translators: 1: comment ID, 2: status label. */
+			esc_html__( 'شناسهٔ دیدگاه: %1$d' . "\n" . 'وضعیت فعلی: %2$s', 'resanyar' ),
+			$id,
+			esc_html( $this->status_label( $outcome['status'] ) )
 		);
+
+		// Approve and reject keep the buttons so the decision can be changed;
+		// spam and trash are final from the chat and receive a plain receipt.
+		$keyboard = in_array( $action, array( 'approve', 'hold' ), true ) ? $this->keyboard( $comment ) : array();
+
+		$api->edit_message( $chat_id, $message_id, $text, $keyboard );
 	}
 
 	/**
